@@ -345,20 +345,3 @@ Edusphere-main/
 
 ---
 
-## 👨‍💻 Team & Mentors
-
-### 🚀 Core Developers
-- **Hitanshu Patel** – [GitHub](https://github.com/DARSHITSHAH-2906)
-- **Karan Shah** – [GitHub](https://github.com/KaranShah1911)
-- **Harsh Pimple** – [GitHub](https://github.com/harshp1321)
-- **Kavya Shah** – [GitHub](https://github.com/KavyaShah1105)
-
-### 🎓 Mentors & Project Guides
-- **Aaditya Padte**
-- **Vedant Kale**
-
----
-
-<p align="center">
-  Built with ❤️ for <b>CoC Inheritance 2024</b>
-</p>
