@@ -402,17 +402,17 @@ const CoursesPage = () => {
       className={`${
         isDarkMode
           ? "bg-gradient-to-r from-black to-gray-700 text-white"
-          : "bg-gradient-to-br from-slate-50 via-white to-amber-50/30 text-slate-900"
-      } transition-colors duration-300`}
+          : "bg-transparent text-slate-900"
+      } min-h-screen transition-colors duration-300`}
     >
-      <nav className={`flex justify-between items-center p-5 px-8 ${isDarkMode ? "bg-gray-900/80 border-b border-gray-700/50" : "bg-white/85 backdrop-blur-md border-b border-slate-200/80 shadow-sm"} sticky top-0 z-40`}>
+      <nav className={`flex justify-between items-center p-5 px-8 ${isDarkMode ? "bg-gray-900/80 border-b border-gray-700/50" : "bg-white/80 backdrop-blur-xl border-b border-amber-200/60 shadow-sm"} sticky top-0 z-40`}>
              <div className="flex items-center space-x-2">
                
                 <img src="/images/Edusphere logo.png" alt="Logo" className="w-12 h-12 rounded-full shadow-lg" />
                  
                 
                
-               <h1 className="text-4xl font-bold ">Edusphere</h1>
+               <h1 className={`text-4xl font-bold ${isDarkMode ? "" : "light-gradient-text font-extrabold"}`}>Edusphere</h1>
              </div>
              <div className="flex items-center space-x-8">
                <div className="flex space-x-8">
@@ -444,9 +444,13 @@ const CoursesPage = () => {
      
                {/* Student Indian Rupee Balance Badge */}
                {walletConnected && (
-                 <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 text-xs font-bold shadow-sm">
-                   <span className="font-mono text-[10px] uppercase tracking-wider text-emerald-300/80">Online Money Available:</span>
-                   <span className="font-black text-sm text-emerald-300">₹{Number(inrBalance).toLocaleString("en-IN")}</span>
+                 <div className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full border text-xs font-bold shadow-sm ${
+                   isDarkMode
+                     ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-400"
+                     : "bg-emerald-50 border-emerald-200 text-emerald-800"
+                 }`}>
+                   <span className={`font-mono text-[10px] uppercase tracking-wider ${isDarkMode ? "text-emerald-300/80" : "text-emerald-700"}`}>Online Money Available:</span>
+                   <span className={`font-black text-sm ${isDarkMode ? "text-emerald-300" : "text-emerald-700"}`}>₹{Number(inrBalance).toLocaleString("en-IN")}</span>
                  </div>
                )}
 
@@ -457,8 +461,8 @@ const CoursesPage = () => {
                              whileTap={{ scale: 0.95 }}
                              className={`flex items-center gap-2 px-4 py-2 rounded-full ${
                                walletConnected ? 
-                               'bg-emerald-500/20 text-emerald-400' : 
-                               'bg-amber-500 hover:bg-amber-600 text-white'
+                               (isDarkMode ? 'bg-emerald-500/20 text-emerald-400' : 'bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold shadow-sm') : 
+                               'bg-amber-500 hover:bg-amber-600 text-white light-btn-shimmer'
                              } transition-colors`}
                              onClick={walletConnected ? handleWalletClick : connectWallet}
                            >
@@ -493,15 +497,21 @@ const CoursesPage = () => {
                <ThreeLineMenu isEducator={isEducator} isDarkMode={isDarkMode} />
              </div>
            </nav>
-           <div className="border-b-4 border-gold"></div>
-      <div className={`px-20 pt-16 pb-10 flex flex-col items-center gap-3`}>
-        <h2 className={`text-3xl font-bold ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>Explore Courses</h2>
-        <p className={`text-sm mb-4 ${isDarkMode ? 'text-gray-400' : 'text-amber-700/70'}`}>Discover courses taught by expert educators on the blockchain</p>
-        <div className={`relative w-full max-w-xl ${isDarkMode ? 'bg-gray-800' : 'bg-white border border-amber-200 shadow-md shadow-amber-100/60'} rounded-full transition-all duration-300 focus-within:scale-[1.02]`}>
+           <div className={isDarkMode ? "border-b-4 border-gold" : "border-b border-amber-200/70"}></div>
+      <div className={`px-6 md:px-20 pt-14 pb-10 flex flex-col items-center gap-3`}>
+        <motion.h2
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          className={`text-3xl md:text-4xl font-extrabold ${isDarkMode ? 'text-white' : 'light-gradient-text'}`}
+        >
+          Explore Courses
+        </motion.h2>
+        <p className={`text-sm mb-4 ${isDarkMode ? 'text-gray-400' : 'text-slate-600'}`}>Discover courses taught by expert educators on the blockchain</p>
+        <div className={`relative w-full max-w-xl ${isDarkMode ? 'bg-gray-800' : 'bg-white/95 backdrop-blur-md border border-amber-200/80 shadow-lg shadow-amber-500/5'} rounded-full transition-all duration-300 focus-within:scale-[1.02]`}>
           <input
             type="text"
             className={`w-full px-8 py-4 rounded-full outline-none transition-colors ${
-              isDarkMode ? 'bg-gray-800 text-white placeholder-gray-400' : 'bg-transparent text-gray-800 placeholder-gray-400'
+              isDarkMode ? 'bg-gray-800 text-white placeholder-gray-400' : 'bg-transparent text-slate-900 placeholder-slate-400'
             }`}
             placeholder="Search courses..."
             value={searchQuery}
@@ -515,14 +525,17 @@ const CoursesPage = () => {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8 px-12 pb-20">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8 px-6 md:px-12 pb-20 max-w-7xl mx-auto">
         {filteredCourses.map((course, index) => (
-          <div
-            key={course._id}
-            className={`group relative rounded-2xl overflow-hidden transition-all duration-300 hover:scale-[1.02] hover:-translate-y-1 ${
+          <motion.div
+            key={course._id || index}
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, delay: Math.min(index * 0.05, 0.35) }}
+            className={`group relative rounded-2xl overflow-hidden transition-all duration-300 ${
               isDarkMode
-                ? 'bg-gray-800 shadow-xl shadow-black/30'
-                : 'bg-white/95 shadow-xl shadow-slate-100/90 border border-slate-200/90 hover:border-amber-300 hover:shadow-2xl hover:shadow-amber-100/60'
+                ? 'bg-gray-800 shadow-xl shadow-black/30 hover:scale-[1.02] hover:-translate-y-1'
+                : 'light-glass-card'
             }`}
           >
             <div className="relative h-60 overflow-hidden">
@@ -628,13 +641,13 @@ const CoursesPage = () => {
                 className={`w-full mt-4 py-3 rounded-xl font-semibold transition-all shadow-md ${
                   isDarkMode ?
                   'bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-black' :
-                  'bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-black shadow-amber-200/50'
+                  'bg-gradient-to-r from-amber-500 via-orange-500 to-amber-500 text-white shadow-amber-500/20 light-btn-shimmer'
                 }`}
               >
                 Visit Course
               </button>
             </div>
-          </div>
+          </motion.div>
         ))}
       </div>
 

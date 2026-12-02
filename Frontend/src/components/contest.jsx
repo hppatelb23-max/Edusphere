@@ -161,17 +161,17 @@ const Contest = () => {
     }
 
     return (
-      <div className={`min-h-screen ${isDarkMode ? 'bg-gray-900' : 'bg-gradient-to-br from-yellow-50 to-amber-100'}`}>
+      <div className={`min-h-screen ${isDarkMode ? 'bg-gray-900' : 'bg-transparent text-slate-900'}`}>
       
              {/* Navbar Section */}
-             <nav className={`flex justify-between items-center p-6 ${isDarkMode? 'text-white':'text-black'}`}>
+             <nav className={`flex justify-between items-center p-6 sticky top-0 z-40 ${isDarkMode ? 'text-white' : 'bg-white/80 backdrop-blur-xl border-b border-amber-200/60 shadow-sm text-slate-900'}`}>
                <div className="flex items-center space-x-2">
                  
                   <img src="/images/Edusphere logo.png" alt="Logo" className="w-12 h-12 rounded-full shadow-lg" />
                    
                   
                  
-                 <h1 className="text-4xl font-bold ">Edusphere</h1>
+                 <h1 className={`text-4xl font-bold ${isDarkMode ? "" : "light-gradient-text font-extrabold"}`}>Edusphere</h1>
                </div>
                <div className="flex items-center space-x-8">
                  <div className="flex space-x-8">
@@ -201,8 +201,8 @@ const Contest = () => {
                                whileTap={{ scale: 0.95 }}
                                className={`flex items-center gap-2 px-4 py-2 rounded-full ${
                                  walletConnected ? 
-                                 'bg-emerald-500/20 text-emerald-400' : 
-                                 'bg-amber-500 hover:bg-amber-600 text-white'
+                                 (isDarkMode ? 'bg-emerald-500/20 text-emerald-400' : 'bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold shadow-sm') : 
+                                 'bg-amber-500 hover:bg-amber-600 text-white light-btn-shimmer'
                                } transition-colors`}
                                onClick={walletConnected ? handleWalletClick : connectWallet}
                              >
@@ -282,17 +282,17 @@ const Contest = () => {
                  </div>
                </div>
              </nav>
-             <div className="border-b-4  border-amber-300"></div>
-        <div className="container mx-auto pt-32 pb-12 px-4">
+             {isDarkMode && <div className="border-b-4 border-amber-300"></div>}
+        <div className="container mx-auto pt-20 pb-12 px-4">
           <motion.header 
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             className="text-center mb-16"
           >
-            <h1 className={`text-5xl font-bold mb-4 ${isDarkMode ? 'text-amber-400' : 'text-gray-800'}`}>
+            <h1 className={`text-5xl font-black mb-4 ${isDarkMode ? 'text-amber-400' : 'light-gradient-text'}`}>
               Upcoming Contests
             </h1>
-            <p className={`text-xl ${isDarkMode ? 'text-gray-300' : 'text-gray-600'}`}>
+            <p className={`text-xl ${isDarkMode ? 'text-gray-300' : 'text-slate-600'}`}>
               Challenge yourself with these coding competitions
             </p>
           </motion.header>
@@ -311,7 +311,7 @@ const Contest = () => {
                     initial="hidden"
                     animate="visible"
                     whileHover="hover"
-                    className={`rounded-2xl p-6 transition-all ${isDarkMode ? 'bg-gray-800' : 'bg-white'} shadow-lg`}
+                    className={`rounded-2xl p-6 transition-all ${isDarkMode ? 'bg-gray-800 shadow-lg' : 'light-glass-card'}`}
                   >
                     <div className="flex flex-col h-full">
                       <h3 className={`text-xl font-bold mb-4 ${isDarkMode ? 'text-amber-400' : 'text-gray-800'}`}>
@@ -343,10 +343,10 @@ const Contest = () => {
                         href={`https://codeforces.com/contests/${contest.id}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className={`mt-6 inline-block w-full text-center py-3 rounded-xl font-semibold transition-colors ${
+                        className={`mt-6 inline-block w-full text-center py-3 rounded-xl font-semibold transition-all ${
                           isDarkMode
                             ? 'bg-amber-500 hover:bg-amber-600 text-gray-900'
-                            : 'bg-amber-400 hover:bg-amber-500 text-gray-800'
+                            : 'bg-gradient-to-r from-amber-500 via-orange-500 to-amber-500 text-white shadow-md shadow-amber-500/20 light-btn-shimmer'
                         }`}
                       >
                         Participate Now
@@ -359,9 +359,9 @@ const Contest = () => {
           )}
         </div>
 
-        <footer className={`mt-24 py-8 ${isDarkMode ? 'bg-gray-800' : 'bg-amber-100'}`}>
+        <footer className={`mt-24 py-8 border-t ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white/75 backdrop-blur-md border-amber-200/60'}`}>
           <div className="container mx-auto text-center">
-            <p className={`text-sm ${isDarkMode ? 'text-gray-400' : 'text-gray-600'}`}>
+            <p className={`text-sm ${isDarkMode ? 'text-gray-400' : 'text-slate-600'}`}>
               © 2025 Edusphere. All rights reserved. Crafted with ❤️ for coders.
             </p>
           </div>

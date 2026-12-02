@@ -205,7 +205,7 @@ const LoginPage = () => {
   const activeWallet = currentWallet || walletAddress || getCookie('walletAddress');
 
   return (
-    <div className="relative min-h-screen flex items-center justify-center bg-gradient-to-br from-amber-50 via-white to-yellow-50 dark:bg-gray-950 text-gray-900 dark:text-white px-4 py-8 overflow-hidden">
+    <div className="relative min-h-screen flex items-center justify-center bg-transparent dark:bg-gray-950 text-slate-900 dark:text-white px-4 py-8 overflow-hidden">
       {/* Background glow effects */}
       <div className="absolute -top-40 -left-40 w-96 h-96 bg-amber-300/20 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute -bottom-40 -right-40 w-96 h-96 bg-amber-200/30 rounded-full blur-3xl pointer-events-none" />
@@ -214,13 +214,13 @@ const LoginPage = () => {
       <header className="absolute top-6 left-6 right-6 flex items-center justify-between max-w-7xl mx-auto z-20">
         <Link
           to={role === 'educator' ? '/educatorhome' : '/studenthome'}
-          className="flex items-center gap-2 text-gray-400 hover:text-amber-400 transition-colors text-sm font-medium"
+          className="flex items-center gap-2 text-slate-600 dark:text-gray-400 hover:text-amber-600 dark:hover:text-amber-400 transition-colors text-sm font-semibold"
         >
           <FiArrowLeft className="text-lg" /> Back to Dashboard
         </Link>
         <div className="flex items-center gap-3">
           <img src="/images/Edusphere logo.png" alt="Edusphere Logo" className="w-10 h-10 rounded-full shadow-lg" />
-          <span className="text-2xl font-bold bg-gradient-to-r from-amber-400 to-orange-500 bg-clip-text text-transparent">
+          <span className="text-2xl font-bold light-gradient-text dark:bg-gradient-to-r dark:from-amber-400 dark:to-orange-500 dark:bg-clip-text dark:text-transparent">
             Edusphere
           </span>
         </div>
@@ -228,10 +228,10 @@ const LoginPage = () => {
 
       {/* Main Card */}
       <motion.div
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.4 }}
-        className="w-full max-w-4xl bg-white dark:bg-gray-900/90 border border-amber-200 dark:border-gray-800 rounded-3xl shadow-2xl shadow-amber-100/60 dark:shadow-black/40 overflow-hidden backdrop-blur-xl grid md:grid-cols-2 mt-12 z-10"
+        initial={{ opacity: 0, scale: 0.95, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: 0.45 }}
+        className="w-full max-w-4xl bg-white/90 dark:bg-gray-900/90 border border-amber-200/80 dark:border-gray-800 rounded-3xl shadow-2xl shadow-amber-500/10 dark:shadow-black/40 overflow-hidden backdrop-blur-xl grid md:grid-cols-2 mt-12 z-10"
       >
         {/* Left Visual Column */}
         <div className="relative hidden md:flex flex-col justify-between p-8 bg-gradient-to-br from-amber-500 via-amber-400 to-orange-400 dark:from-gray-900 dark:via-gray-950 dark:to-black border-r border-amber-300 dark:border-gray-800">
@@ -354,9 +354,9 @@ const LoginPage = () => {
               disabled={isLoading || !activeWallet}
               whileHover={{ scale: activeWallet && !isLoading ? 1.02 : 1 }}
               whileTap={{ scale: activeWallet && !isLoading ? 0.98 : 1 }}
-              className={`w-full py-3.5 rounded-xl text-base font-semibold transition-all shadow-lg ${
+              className={`w-full py-3.5 rounded-xl text-base font-semibold transition-all shadow-lg light-btn-shimmer ${
                 !activeWallet
-                  ? 'bg-gray-700 text-gray-400 cursor-not-allowed'
+                  ? 'bg-slate-200 dark:bg-gray-700 text-slate-500 dark:text-gray-400 cursor-not-allowed'
                   : isLoading
                   ? 'bg-amber-600/70 text-white cursor-wait'
                   : 'bg-gradient-to-r from-amber-500 to-orange-500 text-white hover:shadow-amber-500/25'

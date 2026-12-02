@@ -322,7 +322,7 @@ async function DisplayTests(req, res) {
 async function GetTestById(req, res) {
     try {
         const { id } = req.params;
-        const { randomize } = req.query;
+        const { randomize, student_wallet, student_name } = req.query;
 
         const test = await Tests.findById(id);
         if (!test) {
@@ -330,6 +330,20 @@ async function GetTestById(req, res) {
         }
 
         const testObj = test.toObject();
+
+        // Check whether student has already submitted this scheduled assessment (1 attempt max)
+        let alreadyAttempted = false;
+        if (testObj.test_type === "scheduled" && Array.isArray(testObj.submissions) && (student_wallet || student_name)) {
+            const normWallet = String(student_wallet || "").trim().toLowerCase();
+            const normName = String(student_name || "").trim().toLowerCase();
+            alreadyAttempted = testObj.submissions.some((sub) => {
+                const subWallet = String(sub.student_wallet_id || "").trim().toLowerCase();
+                const subName = String(sub.student_name || "").trim().toLowerCase();
+                return (normWallet && subWallet && subWallet === normWallet) ||
+                       (normName && subName && subName === normName);
+            });
+        }
+        testObj.already_attempted = alreadyAttempted;
 
         // If randomize is requested (for student taking test)
         if (randomize === 'true' && testObj.questions && testObj.questions.length > 0) {
@@ -400,6 +414,11 @@ async function CreateTest(req, res) {
             }
         }
 
+        const parsedDuration = Number(duration_minutes);
+        if (!Number.isFinite(parsedDuration) || parsedDuration < 1) {
+            return res.status(400).json({ error: "Test clock time (duration) must be at least 1 minute." });
+        }
+
         const isScheduled = test_type === "scheduled";
         let parsedStart = null;
         let parsedEnd = null;
@@ -416,6 +435,12 @@ async function CreateTest(req, res) {
             if (parsedEnd <= parsedStart) {
                 return res.status(400).json({ error: "Schedule end time must be after the start time." });
             }
+            const windowMinutes = (parsedEnd.getTime() - parsedStart.getTime()) / (60 * 1000);
+            if (parsedDuration >= windowMinutes) {
+                return res.status(400).json({
+                    error: `Test clock time (${parsedDuration} mins) must be strictly less than the scheduled assessment window (${Math.floor(windowMinutes)} mins).`
+                });
+            }
         }
 
         const newTest = await Tests.create({
@@ -423,7 +448,7 @@ async function CreateTest(req, res) {
             description: description.trim(),
             category: Array.isArray(category) ? category : [category || "General"],
             difficulty: difficulty || "Intermediate",
-            duration_minutes: Number(duration_minutes) || 15,
+            duration_minutes: parsedDuration,
             test_type: isScheduled ? "scheduled" : "normal",
             schedule_start: parsedStart,
             schedule_end: parsedEnd,
@@ -480,12 +505,29 @@ async function SubmitTest(req, res) {
             return res.status(404).json({ error: 'Test not found.' });
         }
 
-        // Validate scheduled window if test is scheduled
-        if (test.test_type === "scheduled" && test.schedule_end) {
-            const now = new Date();
-            const endBuffer = new Date(new Date(test.schedule_end).getTime() + 2 * 60 * 1000);
-            if (now > endBuffer) {
-                return res.status(403).json({ error: "The scheduled window for this test has ended. Submissions are no longer accepted." });
+        // Validate scheduled window and single-attempt rule if test is scheduled
+        if (test.test_type === "scheduled") {
+            if (test.schedule_end) {
+                const now = new Date();
+                const endBuffer = new Date(new Date(test.schedule_end).getTime() + 2 * 60 * 1000);
+                if (now > endBuffer) {
+                    return res.status(403).json({ error: "The scheduled window for this test has ended. Submissions are no longer accepted." });
+                }
+            }
+            if (Array.isArray(test.submissions)) {
+                const normWallet = String(student_wallet_id || "").trim().toLowerCase();
+                const normName = String(resolvedStudentName || "").trim().toLowerCase();
+                const alreadySubmitted = test.submissions.some((sub) => {
+                    const subWallet = String(sub.student_wallet_id || "").trim().toLowerCase();
+                    const subName = String(sub.student_name || "").trim().toLowerCase();
+                    return (normWallet && subWallet && subWallet === normWallet) ||
+                           (normName && subName && subName === normName);
+                });
+                if (alreadySubmitted) {
+                    return res.status(403).json({
+                        error: "You have already submitted this scheduled assessment. Scheduled assessments can only be taken once."
+                    });
+                }
             }
         }
 
@@ -659,16 +701,100 @@ async function SubmitTest(req, res) {
     }
 }
 
-// GET /tests/submissions/all (Educators can see all students' marks)
+const escapeRegex = (val = "") => String(val).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+async function resolveEducatorIdentity(req) {
+    const Admins = require("../models/admin_schema");
+    const { getuser } = require("../service/auth");
+
+    let wallet = String(
+        req.headers["x-wallet-address"] ||
+        req.query?.educator_wallet ||
+        req.query?.wallet ||
+        req.body?.educator_wallet ||
+        req.body?.wallet ||
+        ""
+    ).trim().toLowerCase();
+
+    let tokenAdmin = null;
+    if (req.headers.authorization && req.headers.authorization.startsWith("Bearer")) {
+        try {
+            const token = req.headers.authorization.split(" ")[1];
+            const decoded = getuser(token);
+            if (decoded && decoded.id) {
+                tokenAdmin = await Admins.findById(decoded.id);
+            }
+        } catch (e) {}
+    }
+
+    if (!wallet && tokenAdmin?.metamask_wallet_id) {
+        wallet = String(tokenAdmin.metamask_wallet_id).trim().toLowerCase();
+    }
+
+    const name = String(
+        req.headers["x-educator-name"] ||
+        req.query?.educator_name ||
+        req.body?.educator_name ||
+        tokenAdmin?.locked_account_name ||
+        tokenAdmin?.admin_name ||
+        ""
+    ).trim().toLowerCase();
+
+    return { wallet, name };
+}
+
+function isEducatorTestOwner(test, { wallet, name }) {
+    if (!test) return false;
+    const ownerWallet = String(test.author_wallet_id || "").trim().toLowerCase();
+    const ownerName = String(test.author_name || "").trim().toLowerCase();
+
+    if (ownerWallet) {
+        return Boolean(wallet && ownerWallet === wallet);
+    }
+    if (ownerName) {
+        return Boolean(name && ownerName === name);
+    }
+    return false;
+}
+
+// GET /tests/submissions/all (Educators can ONLY see student marks for tests they created)
 async function GetEducatorSubmissions(req, res) {
     try {
-        const { educator_wallet } = req.query;
-        let query = {};
-        if (educator_wallet) {
-            query.author_wallet_id = educator_wallet;
+        const identity = await resolveEducatorIdentity(req);
+        if (!identity.wallet && !identity.name) {
+            return res.status(200).json({
+                message: "Educator identity required to view student marks.",
+                submissions: []
+            });
         }
 
-        const tests = await Tests.find(query).select("title author_name author_wallet_id passing_score submissions");
+        const requestedTestId = String(req.query.test_id || req.query.testId || "").trim();
+        if (requestedTestId) {
+            const mongoose = require("mongoose");
+            let targetTest = null;
+            if (mongoose.Types.ObjectId.isValid(requestedTestId)) {
+                targetTest = await Tests.findById(requestedTestId).select("title author_name author_wallet_id");
+            }
+            if (targetTest && !isEducatorTestOwner(targetTest, identity)) {
+                return res.status(403).json({
+                    error: "Access denied: You can only view student marks for tests you created.",
+                    submissions: []
+                });
+            }
+        }
+
+        const query = identity.wallet
+            ? { author_wallet_id: { $regex: new RegExp(`^${escapeRegex(identity.wallet)}$`, "i") } }
+            : {
+                $and: [
+                    { $or: [{ author_wallet_id: "" }, { author_wallet_id: null }, { author_wallet_id: { $exists: false } }] },
+                    { author_name: { $regex: new RegExp(`^${escapeRegex(identity.name)}$`, "i") } }
+                ]
+            };
+
+        const rawTests = await Tests.find(query).select("title author_name author_wallet_id passing_score submissions");
+        const tests = rawTests.filter((t) => isEducatorTestOwner(t, identity));
+
         const allUsers = await Users.find({}).select("user_name metamask_wallet_id");
         const userMap = {};
         allUsers.forEach(u => {
@@ -822,20 +948,78 @@ async function GetMySubmissions(req, res) {
     }
 }
 
-// DELETE /tests/:id (Educator deletes their own test)
+// DELETE /tests/:id (Educator deletes ONLY their own created test)
 async function DeleteTest(req, res) {
     try {
         const { id } = req.params;
         const mongoose = require("mongoose");
+        const Admins = require("../models/admin_schema");
+        const { getuser } = require("../service/auth");
+
+        let test = null;
         if (mongoose.Types.ObjectId.isValid(id)) {
-            await Tests.findByIdAndDelete(id);
-        } else {
+            test = await Tests.findById(id);
+        }
+        if (!test) {
             try {
-                await Tests.deleteOne({ $or: [{ _id: id }, { title: id }] });
+                test = await Tests.findOne({ $or: [{ _id: id }, { title: id }] });
             } catch (innerErr) {
-                console.warn("DeleteTest custom ID fallback notice:", innerErr.message);
+                console.warn("DeleteTest lookup fallback notice:", innerErr.message);
             }
         }
+
+        if (!test) {
+            return res.status(404).json({ error: "Test not found." });
+        }
+
+        let requesterWallet = String(
+            req.headers["x-wallet-address"] ||
+            req.body?.educator_wallet ||
+            req.body?.wallet ||
+            req.query?.wallet ||
+            ""
+        ).trim().toLowerCase();
+
+        let tokenAdmin = null;
+        if (req.headers.authorization && req.headers.authorization.startsWith("Bearer")) {
+            try {
+                const token = req.headers.authorization.split(" ")[1];
+                const decoded = getuser(token);
+                if (decoded && decoded.id) {
+                    tokenAdmin = await Admins.findById(decoded.id);
+                }
+            } catch (e) {}
+        }
+
+        if (!requesterWallet && tokenAdmin?.metamask_wallet_id) {
+            requesterWallet = String(tokenAdmin.metamask_wallet_id).trim().toLowerCase();
+        }
+
+        const requesterName = String(
+            req.headers["x-educator-name"] ||
+            req.body?.educator_name ||
+            tokenAdmin?.locked_account_name ||
+            tokenAdmin?.admin_name ||
+            ""
+        ).trim().toLowerCase();
+
+        const testOwnerWallet = String(test.author_wallet_id || "").trim().toLowerCase();
+        const testOwnerName = String(test.author_name || "").trim().toLowerCase();
+
+        let isCreator = false;
+        if (testOwnerWallet) {
+            isCreator = Boolean(requesterWallet && requesterWallet === testOwnerWallet);
+        } else if (testOwnerName) {
+            isCreator = Boolean(requesterName && requesterName === testOwnerName);
+        }
+
+        if (!isCreator) {
+            return res.status(403).json({
+                error: "Access denied: Only the educator account that created this test can delete it."
+            });
+        }
+
+        await Tests.findByIdAndDelete(test._id);
         await persistModel('tests', Tests);
         return res.status(200).json({ message: "Test deleted successfully." });
     } catch (err) {
@@ -843,14 +1027,23 @@ async function DeleteTest(req, res) {
     }
 }
 
-// DELETE /tests/submissions/:submission_id (Educator deletes a student submission & its history)
+// DELETE /tests/submissions/:submission_id (Educator deletes a student submission ONLY from their own test)
 async function DeleteSubmission(req, res) {
     try {
         const { submission_id } = req.params;
         if (!submission_id) return res.status(400).json({ error: "submission_id is required." });
 
+        const identity = await resolveEducatorIdentity(req);
+        const parentTest = await Tests.findOne({ "submissions._id": submission_id }).select("author_wallet_id author_name");
+        if (!parentTest) {
+            return res.status(404).json({ error: "Submission record not found." });
+        }
+        if (!isEducatorTestOwner(parentTest, identity)) {
+            return res.status(403).json({ error: "Access denied: Only the creator of this test can delete its student marks." });
+        }
+
         await Tests.updateMany(
-            { "submissions._id": submission_id },
+            { _id: parentTest._id, "submissions._id": submission_id },
             { $pull: { submissions: { _id: submission_id } } }
         );
 
@@ -862,16 +1055,27 @@ async function DeleteSubmission(req, res) {
     }
 }
 
-// DELETE /tests/submissions/recording/:submission_id (Educator removes only the recording from a submission)
+// DELETE /tests/submissions/recording/:submission_id (Educator removes only the recording from their own test)
 async function DeleteSubmissionRecording(req, res) {
     try {
         const { submission_id } = req.params;
         if (!submission_id) return res.status(400).json({ error: "submission_id is required." });
 
+        const identity = await resolveEducatorIdentity(req);
+        const parentTest = await Tests.findOne({ "submissions._id": submission_id }).select("author_wallet_id author_name");
+        if (!parentTest) {
+            return res.status(404).json({ error: "Submission record not found." });
+        }
+        if (!isEducatorTestOwner(parentTest, identity)) {
+            return res.status(403).json({ error: "Access denied: Only the creator of this test can remove its proctor recording." });
+        }
+
         await Tests.updateMany(
-            { "submissions._id": submission_id },
+            { _id: parentTest._id, "submissions._id": submission_id },
             { $set: { "submissions.$.recording_id": "" } }
         );
+
+        await persistModel('tests', Tests);
 
         return res.status(200).json({ message: "Student proctor recording removed successfully." });
     } catch (err) {
@@ -879,22 +1083,40 @@ async function DeleteSubmissionRecording(req, res) {
     }
 }
 
-// POST /tests/submissions/clear (Educator clears all student marks history)
+// POST /tests/submissions/clear (Educator clears all student marks history ONLY for tests they created)
 async function ClearAllSubmissions(req, res) {
     try {
-        const { educator_wallet } = req.body;
-        let query = {};
-        if (educator_wallet) {
-            query.author_wallet_id = educator_wallet;
+        const identity = await resolveEducatorIdentity(req);
+        if (!identity.wallet && !identity.name) {
+            return res.status(403).json({ error: "Access denied: Educator identity is required." });
         }
-        await Tests.updateMany(query, { $set: { submissions: [] } });
-        return res.status(200).json({ message: "All student marks history cleared successfully." });
+
+        const query = identity.wallet
+            ? { author_wallet_id: { $regex: new RegExp(`^${escapeRegex(identity.wallet)}$`, "i") } }
+            : {
+                $and: [
+                    { $or: [{ author_wallet_id: "" }, { author_wallet_id: null }, { author_wallet_id: { $exists: false } }] },
+                    { author_name: { $regex: new RegExp(`^${escapeRegex(identity.name)}$`, "i") } }
+                ]
+            };
+
+        const ownedTests = await Tests.find(query).select("_id author_wallet_id author_name");
+        const ownedIds = ownedTests
+            .filter((t) => isEducatorTestOwner(t, identity))
+            .map((t) => t._id);
+
+        if (ownedIds.length > 0) {
+            await Tests.updateMany({ _id: { $in: ownedIds } }, { $set: { submissions: [] } });
+            await persistModel('tests', Tests);
+        }
+
+        return res.status(200).json({ message: "All student marks history for your tests cleared successfully." });
     } catch (err) {
         return res.status(500).json({ error: "Error clearing submissions: " + err.message });
     }
 }
 
-// POST /tests/extract-document (Extract text from PDF, Word .docx/.doc, or text files)
+// POST /tests/extract-document (Extract text, numericals, tables & images from PDF, Word .docx/.doc, dataset or text files)
 async function ExtractDocumentText(req, res) {
     try {
         const { fileData, fileName } = req.body;
@@ -903,8 +1125,8 @@ async function ExtractDocumentText(req, res) {
         }
 
         const ext = path.extname(fileName).toLowerCase();
-        if (![".pdf", ".docx", ".doc", ".txt", ".md", ".text"].includes(ext)) {
-            return res.status(400).json({ error: "Unsupported file type. Please upload a .pdf, .docx, .doc, or .txt file." });
+        if (![".pdf", ".docx", ".doc", ".xlsx", ".xls", ".txt", ".md", ".text", ".csv", ".tsv", ".json"].includes(ext)) {
+            return res.status(400).json({ error: "Unsupported file type. Please upload a .pdf, .docx, .doc, .xlsx, .xls, .csv, .tsv, or .json file." });
         }
 
         const cleanBase64 = fileData.replace(/^data:[^;]+;base64,/, "");
@@ -917,12 +1139,12 @@ async function ExtractDocumentText(req, res) {
 
         const pythonScript = path.join(__dirname, "../utils/extract_document.py");
 
-        execFile("python", [pythonScript, tempFilePath], { maxBuffer: 15 * 1024 * 1024 }, (err, stdout, stderr) => {
+        execFile("python", [pythonScript, tempFilePath], { maxBuffer: 30 * 1024 * 1024 }, (err, stdout, stderr) => {
             try { if (fs.existsSync(tempFilePath)) fs.unlinkSync(tempFilePath); } catch (e) {}
 
             if (err) {
                 console.error("Document extraction error:", err, stderr);
-                return res.status(500).json({ error: "Failed to extract text from document: " + (stderr || err.message) });
+                return res.status(500).json({ error: "Failed to extract content from document: " + (stderr || err.message) });
             }
 
             try {
@@ -933,10 +1155,17 @@ async function ExtractDocumentText(req, res) {
                 const wordCount = (parsed.text || "").trim().split(/\s+/).filter(Boolean).length;
                 return res.status(200).json({
                     success: true,
-                    text: parsed.text,
+                    text: parsed.text || "",
+                    rows: Array.isArray(parsed.rows) ? parsed.rows : undefined,
                     fileName: fileName,
                     pages: parsed.pages || 1,
-                    wordCount: wordCount
+                    wordCount: wordCount,
+                    images: Array.isArray(parsed.images) ? parsed.images : [],
+                    analysis: parsed.analysis || {
+                        theoryCount: 0,
+                        numericalCount: 0,
+                        imageCount: Array.isArray(parsed.images) ? parsed.images.length : 0
+                    }
                 });
             } catch (jsonErr) {
                 return res.status(500).json({ error: "Failed to parse document extraction output." });
@@ -948,224 +1177,217 @@ async function ExtractDocumentText(req, res) {
     }
 }
 
-// POST /tests/generate-from-notes (Intelligent Question Generator from Educator Notes / Text / Documents)
+function buildGeminiDifficultyInstruction(level) {
+    if (level === "Beginner") {
+        return "BEGINNER level: test foundational definitions, core concepts, direct 1-step numerical calculations, and clear identification of concepts/diagrams.";
+    }
+    if (level === "Advanced") {
+        return "ADVANCED level: test deep analytical synthesis, edge cases, multi-concept trade-offs, multi-step/parameter-varied numerical derivations, and rigorous conclusions from diagrams or numerical images.";
+    }
+    return "INTERMEDIATE level: test applied understanding, cause-and-effect mechanisms, multi-step numerical problem solving, and practical interpretation of diagrams/charts.";
+}
+
+// POST /tests/generate-from-notes (Deep Analyzer + Level-Matched AI Question Generator, 1-100 count)
 async function GenerateQuestionsFromNotes(req, res) {
     try {
-        const { notes, topic = "", difficulty = "Intermediate", count = 5, apiKey = "" } = req.body;
-        if (!notes || typeof notes !== "string" || notes.trim().length < 20) {
-            return res.status(400).json({ error: "Document or notes text must contain at least 20 characters." });
+        const {
+            stripDirectTextReferences,
+            normalizeDifficulty,
+            analyzeAndGenerateMCQs
+        } = require("../utils/questionAnalyzer");
+
+        const {
+            notes = "",
+            topic = "",
+            difficulty = "Intermediate",
+            count = 5,
+            apiKey = "",
+            images = [],
+            excludeQuestions = []
+        } = req.body;
+
+        const safeImages = Array.isArray(images) ? images.slice(0, 10) : [];
+        if ((!notes || typeof notes !== "string" || notes.trim().length < 15) && safeImages.length === 0) {
+            return res.status(400).json({ error: "Please provide study notes, dataset content, or a document with text/images." });
         }
 
+        const targetCount = Math.min(Math.max(parseInt(count, 10) || 5, 1), 100);
+        const level = normalizeDifficulty(difficulty);
         const activeGeminiKey = apiKey || process.env.GEMINI_API_KEY;
 
-        // --- 1. If Gemini API Key is available, call Google Gemini for authentic academic exam creation ---
+        // --- 1. Multimodal Google Gemini API (Comprehends Theory + Numericals/Sums + Embedded PDF/Word Images) ---
         if (activeGeminiKey) {
             try {
                 const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${activeGeminiKey}`;
-                const prompt = `You are a university professor and pedagogical assessment expert.
-Create exactly ${count} professional, challenging, high-quality multiple choice questions (MCQs) of ${difficulty} difficulty based STRICTLY on the educational content of the following text.
-DO NOT include author names, affiliations, email addresses, volume numbers, citations, or paper metadata. Focus purely on technical definitions, mechanisms, concepts, findings, and methodologies.
+                const collected = [];
+                const seenStems = new Set((excludeQuestions || []).map((q) => String(q || "").toLowerCase().trim()));
+                const batchSize = targetCount <= 20 ? targetCount : 20;
+                const maxBatches = Math.ceil(targetCount / batchSize);
 
-Text Material:
-"""
-${notes.slice(0, 15000)}
-"""
+                for (let b = 0; b < maxBatches && collected.length < targetCount; b++) {
+                    const neededNow = Math.min(batchSize, targetCount - collected.length);
+                    const avoidList = Array.from(seenStems).slice(-35);
 
-Format your response as a valid JSON array of objects with the exact schema:
+                    const imageGuide = safeImages.length > 0
+                        ? `\nExtracted Visual Figures / Scanned Numerical Images (${safeImages.length} attached):\n` +
+                          safeImages.map((im, idx) => `- Image #${idx} (Page ${im.page || 1}): ${im.caption || "Diagram/Figure"}`).join("\n")
+                        : "";
+
+                    const prompt = `You are a university professor and rigorous exam designer.
+Analyze ALL dimensions of the study material and attached images:
+1. THEORY & CONCEPTS: core principles, mechanisms, definitions, architecture, trade-offs.
+2. NUMERICALS, EQUATIONS & SUMS: any formulas, calculations, quantitative data, or mathematical problems in text OR inside attached images. Create genuine numerical calculation MCQs with realistic numeric distractors (wrong units, sign/factor mistakes).
+3. IMAGES & DIAGRAMS: read diagrams, graphs, circuits, charts, or scanned numericals in the attached images and create questions testing them (set "image_index" to the 0-based index of the relevant image if the student needs to view that figure, otherwise null).
+
+Target Count: Generate EXACTLY ${neededNow} unique 4-option MCQs calibrated strictly for ${buildGeminiDifficultyInstruction(level)}
+
+STRICT PHRASING RULES:
+- NEVER write "According to the text", "Based on the notes", "In the provided PDF/document", "As mentioned in the passage", or "Source material verifies".
+- Every question MUST be completely self-contained like a real exam question.
+- NEVER include author names, affiliations, emails, DOIs, citations, or document headers.
+${avoidList.length > 0 ? `- Avoid duplicating these already-generated questions:\n${avoidList.slice(0, 20).map((s) => `* ${s}`).join("\n")}` : ""}
+
+Topic Context: ${topic || "Course Subject"}
+
+Study Material:
+"""
+${String(notes || "").slice(0, 22000)}
+"""
+${imageGuide}
+
+Return ONLY a valid raw JSON array with objects matching:
 [
   {
-    "question": "A specific, clearly worded question directly testing the subject matter",
-    "options": ["Option A text", "Option B text", "Option C text", "Option D text"],
+    "question": "Self-contained exam question without referencing 'the text' or 'the notes'",
+    "options": ["Option A", "Option B", "Option C", "Option D"],
     "correct_option": 0,
-    "explanation": "Clear explanation citing the concept from the text"
+    "explanation": "Clear technical or step-by-step mathematical explanation",
+    "category_type": "theory" | "numerical" | "image",
+    "image_index": null
   }
-]
-Return ONLY the raw JSON array without markdown formatting.`;
+]`;
 
-                const geminiRes = await fetch(geminiUrl, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        contents: [{ parts: [{ text: prompt }] }],
-                        generationConfig: {
-                            temperature: 0.2,
-                            responseMimeType: "application/json"
+                    const parts = [{ text: prompt }];
+                    // Attach up to 6 meaningful images per multimodal call
+                    safeImages.slice(0, 6).forEach((im) => {
+                        if (im?.dataUrl && typeof im.dataUrl === "string" && im.dataUrl.includes(";base64,")) {
+                            const [meta, b64] = im.dataUrl.split(";base64,");
+                            const mime = meta.replace(/^data:/, "") || "image/jpeg";
+                            parts.push({ inlineData: { mimeType: mime, data: b64 } });
                         }
-                    })
-                });
+                    });
 
-                if (geminiRes.ok) {
+                    const geminiRes = await fetch(geminiUrl, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            contents: [{ parts }],
+                            generationConfig: {
+                                temperature: 0.25,
+                                responseMimeType: "application/json"
+                            }
+                        })
+                    });
+
+                    if (!geminiRes.ok) break;
                     const geminiData = await geminiRes.json();
                     const rawJson = geminiData.candidates?.[0]?.content?.parts?.[0]?.text;
-                    if (rawJson) {
-                        const parsed = JSON.parse(rawJson);
-                        if (Array.isArray(parsed) && parsed.length > 0) {
-                            return res.status(200).json({
-                                success: true,
-                                engine: "gemini-1.5-flash",
-                                topic: topic || "Course Material",
-                                difficulty,
-                                count: parsed.length,
-                                questions: parsed
-                            });
+                    if (!rawJson) break;
+
+                    const parsed = JSON.parse(rawJson);
+                    if (!Array.isArray(parsed) || parsed.length === 0) break;
+
+                    parsed.forEach((item) => {
+                        if (!item || !item.question || !Array.isArray(item.options) || item.options.length < 2) return;
+                        const cleanQ = stripDirectTextReferences(item.question);
+                        const normKey = cleanQ.toLowerCase();
+                        if (!cleanQ || seenStems.has(normKey)) return;
+                        seenStems.add(normKey);
+
+                        const opts = item.options.slice(0, 4).map((o) => String(o || "").trim());
+                        while (opts.length < 4) opts.push(`Option ${opts.length + 1}`);
+
+                        const imgIdx = typeof item.image_index === "number" && safeImages[item.image_index]?.dataUrl
+                            ? item.image_index
+                            : null;
+
+                        collected.push({
+                            question: cleanQ,
+                            question_image: imgIdx !== null ? safeImages[imgIdx].dataUrl : "",
+                            options: opts,
+                            option_images: ["", "", "", ""],
+                            correct_option:
+                                typeof item.correct_option === "number" && item.correct_option >= 0 && item.correct_option < opts.length
+                                    ? item.correct_option
+                                    : 0,
+                            explanation: stripDirectTextReferences(item.explanation || ""),
+                            category_type: imgIdx !== null ? "image" : (item.category_type || "theory")
+                        });
+                    });
+                }
+
+                if (collected.length > 0) {
+                    // Top up via local analyzer if Gemini returned fewer than requested
+                    if (collected.length < targetCount) {
+                        const fallbackBatch = analyzeAndGenerateMCQs({
+                            notes,
+                            topic,
+                            difficulty: level,
+                            count: targetCount - collected.length,
+                            images: safeImages
+                        });
+                        for (const fq of fallbackBatch.questions) {
+                            if (collected.length >= targetCount) break;
+                            const key = fq.question.toLowerCase();
+                            if (!seenStems.has(key)) {
+                                seenStems.add(key);
+                                collected.push(fq);
+                            }
                         }
                     }
+
+                    return res.status(200).json({
+                        success: true,
+                        engine: "gemini-1.5-flash",
+                        topic: topic || "Course Material",
+                        difficulty: level,
+                        count: collected.length,
+                        analysis: {
+                            theoryQuestions: collected.filter((q) => q.category_type === "theory").length,
+                            numericalQuestions: collected.filter((q) => q.category_type === "numerical").length,
+                            imageQuestions: collected.filter((q) => q.category_type === "image").length
+                        },
+                        questions: collected.slice(0, targetCount)
+                    });
                 }
             } catch (geminiErr) {
-                console.warn("Gemini API call failed, falling back to advanced semantic analyzer:", geminiErr.message);
+                console.warn("Gemini API call failed, falling back to deep content analyzer:", geminiErr.message);
             }
         }
 
-        // --- 2. Advanced Content-Aware Semantic Analysis (Metadata Purging + Concept Extraction) ---
-        const cleaned = notes.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-        const lines = cleaned.split("\n").map(l => l.trim()).filter(Boolean);
+        // --- 2. Deep Built-in Semantic + Numerical + Visual Analyzer ---
+        const result = analyzeAndGenerateMCQs({
+            notes,
+            topic,
+            difficulty: level,
+            count: targetCount,
+            images: safeImages
+        });
 
-        // Filter out academic metadata: authors, affiliations, footnotes, emails, publication stats
-        const isMetadataLine = (line) => {
-            const lower = line.toLowerCase();
-            return (
-                lower.includes("@") ||
-                lower.includes("http") ||
-                lower.includes("doi.org") ||
-                lower.includes("arxiv:") ||
-                lower.includes("university") ||
-                lower.includes("institute") ||
-                lower.includes("laboratory") ||
-                lower.includes("department") ||
-                lower.includes("zurich") ||
-                lower.includes("ibm research") ||
-                lower.includes("all rights reserved") ||
-                lower.includes("received:") ||
-                lower.includes("accepted:") ||
-                lower.includes("published:") ||
-                lower.includes("keywords:") ||
-                lower.includes("et al.") ||
-                /^[0-9*,\s]+$/.test(line) ||
-                // Author patterns like "Name 1,2*, OtherName 2 and ThirdName 1"
-                /([A-Z][a-z]+ [A-Z][a-z]+\s*[0-9*,\s]+)/.test(line) && line.length < 90 ||
-                // Fragment ending with conjunctions
-                /^(and|or|for|with|of|in|to)\b/i.test(line) && line.split(/\s+/).length < 5
-            );
-        };
-
-        const bodyLines = lines.filter(l => !isMetadataLine(l));
-        const bodyText = bodyLines.join(" ");
-
-        // Auto-detect topic if not set
-        let detectedTopic = topic;
-        if (!detectedTopic || detectedTopic.toLowerCase() === "web3" || detectedTopic.toLowerCase() === "general") {
-            const titleCandidate = bodyLines.slice(0, 3).find(l => l.length >= 15 && l.length <= 120 && !l.endsWith("."));
-            if (titleCandidate) {
-                detectedTopic = titleCandidate;
-            } else {
-                detectedTopic = "Subject Concept Assessment";
-            }
-        }
-
-        // Split into real grammatical sentences (must have >= 8 words, end with punctuation)
-        const sentences = bodyText
-            .split(/(?<=[.?!])\s+(?=[A-Z0-9])/)
-            .map(s => s.trim().replace(/^[\*\-\d\.\s]+/, ""))
-            .filter(s => {
-                const words = s.split(/\s+/);
-                if (words.length < 8 || words.length > 50) return false;
-                // Exclude sentences that contain author superscript patterns or institutional terms
-                if (/1,2\*|[0-9]\*|ibm|zurich|switzerland|university|department/i.test(s)) return false;
-                // Must contain an active verb
-                const lower = s.toLowerCase();
-                return (
-                    lower.includes(" is ") ||
-                    lower.includes(" are ") ||
-                    lower.includes(" means ") ||
-                    lower.includes(" allows ") ||
-                    lower.includes(" enables ") ||
-                    lower.includes(" uses ") ||
-                    lower.includes(" consists of ") ||
-                    lower.includes(" demonstrates ") ||
-                    lower.includes(" provides ") ||
-                    lower.includes(" shows ") ||
-                    lower.includes(" represents ")
-                );
-            });
-
-        const targetCount = Math.min(Math.max(Number(count) || 5, 1), 15);
-        const selected = sentences.slice(0, targetCount);
-
-        if (selected.length === 0) {
+        if (!result.questions || result.questions.length === 0) {
             return res.status(400).json({
-                error: "Could not extract clear technical statements from the text. Please ensure the document contains substantive paragraphs."
+                error: "Could not extract clear concepts, numericals, or diagrams from the provided content. Please include substantive paragraphs, equations, or images."
             });
         }
-
-        // Extract key terms to construct realistic, content-specific distractors from the same document
-        const conceptTerms = [];
-        bodyLines.forEach(l => {
-            const matches = l.match(/\b([A-Z][a-z]+ [A-Z][a-z]+|[a-z]+ [a-z]+ distribution|[a-z]+ circuit|[a-z]+ algorithm|[a-z]+ generator|[a-z]+ network)\b/g);
-            if (matches) {
-                matches.forEach(m => {
-                    if (m.length > 8 && !conceptTerms.includes(m) && !isMetadataLine(m)) {
-                        conceptTerms.push(m);
-                    }
-                });
-            }
-        });
-
-        const questions = selected.map((stmt, idx) => {
-            let qText = "";
-            let correctAns = "";
-            let explanation = `Source material demonstrates: "${stmt}".`;
-
-            const match = stmt.match(/^(.*?)\s+(is defined as|is used for|is used to|refers to|allows|enables|uses|consists of|demonstrates|provides|is|are)\s+(.*)$/i);
-            if (match && match[1].length >= 4 && match[3].length >= 10) {
-                const subject = match[1].trim();
-                const verb = match[2].trim().toLowerCase();
-                const predicate = match[3].trim().replace(/\.$/, "");
-
-                qText = `According to the reference text, what is the core role or characteristic of "${subject}"?`;
-                correctAns = (verb.startsWith("is") ? "" : verb.charAt(0).toUpperCase() + verb.slice(1) + " ") + predicate;
-                explanation = `As stated in the reference notes: "${subject}" ${verb} ${predicate}.`;
-            } else {
-                qText = `Which of the following statements regarding "${detectedTopic}" is factually accurate based on the material?`;
-                correctAns = stmt;
-            }
-
-            // Synthesize 3 realistic distractors from context
-            const distractors = [];
-            const termA = conceptTerms[idx % conceptTerms.length] || "secondary feature mapping";
-            const termB = conceptTerms[(idx + 1) % conceptTerms.length] || "parameterized optimization";
-            const termC = conceptTerms[(idx + 2) % conceptTerms.length] || "classical state evaluation";
-
-            distractors.push(`It relies exclusively on ${termA} to bypass convergence latency.`);
-            distractors.push(`It replaces iterative training with fixed ${termB} transformations.`);
-            distractors.push(`It requires manual intervention to adjust ${termC} parameters.`);
-
-            const correctIdx = (idx * 2 + 1) % 4;
-            const options = [];
-            let dCount = 0;
-            for (let i = 0; i < 4; i++) {
-                if (i === correctIdx) {
-                    options.push(correctAns);
-                } else {
-                    options.push(distractors[dCount++] || `Alternative mechanism ${i + 1}`);
-                }
-            }
-
-            return {
-                question: qText,
-                question_image: "",
-                options: options,
-                option_images: ["", "", "", ""],
-                correct_option: correctIdx,
-                explanation: explanation
-            };
-        });
 
         return res.status(200).json({
             success: true,
-            topic: detectedTopic,
-            difficulty,
-            count: questions.length,
-            questions
+            engine: "edusphere-deep-analyzer",
+            topic: result.topic,
+            difficulty: result.difficulty,
+            count: result.questions.length,
+            analysis: result.analysis,
+            questions: result.questions
         });
     } catch (err) {
         console.error("GenerateQuestionsFromNotes error:", err);

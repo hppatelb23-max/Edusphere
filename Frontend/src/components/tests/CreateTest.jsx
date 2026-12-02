@@ -344,6 +344,12 @@ const CreateTest = () => {
       return;
     }
 
+    const parsedDuration = Number(durationMinutes);
+    if (!Number.isFinite(parsedDuration) || parsedDuration < 1) {
+      toast.error("Please enter a valid Test Clock Time (at least 1 minute).");
+      return;
+    }
+
     if (testType === "scheduled") {
       if (!scheduleStart || !scheduleEnd) {
         toast.error("Please specify both window start and end time for the scheduled assessment.");
@@ -356,8 +362,8 @@ const CreateTest = () => {
         return;
       }
       const windowMinutes = (endMs - startMs) / (60 * 1000);
-      if (Number(durationMinutes) > windowMinutes) {
-        toast.error(`Exam duration (${durationMinutes} mins) cannot exceed the scheduled window (${Math.round(windowMinutes)} mins).`);
+      if (parsedDuration >= windowMinutes) {
+        toast.error(`Test clock time (${parsedDuration} mins) must be strictly less than the scheduled window (${Math.floor(windowMinutes)} mins).`);
         return;
       }
     }
@@ -447,7 +453,7 @@ const CreateTest = () => {
       className={`min-h-screen ${
         isDarkMode
           ? "bg-gradient-to-br from-black via-gray-900 to-gray-800 text-gray-100"
-          : "bg-gradient-to-br from-slate-50 via-white to-amber-50/30 text-slate-900"
+          : "bg-transparent text-slate-900"
       } transition-colors duration-300`}
     >
       {/* Top Navbar */}
@@ -455,8 +461,8 @@ const CreateTest = () => {
         className={`flex justify-between items-center p-6 border-b ${
           isDarkMode
             ? "border-amber-500/20 bg-black/40"
-            : "border-slate-200/80 bg-white/85 shadow-sm"
-        } backdrop-blur-md sticky top-0 z-40`}
+            : "border-amber-200/60 bg-white/80 shadow-sm"
+        } backdrop-blur-xl sticky top-0 z-40`}
       >
         <div className="flex items-center space-x-3 cursor-pointer" onClick={() => navigate("/")}>
           <img
@@ -464,7 +470,7 @@ const CreateTest = () => {
             alt="Logo"
             className="w-12 h-12 rounded-full shadow-lg border border-amber-400/40"
           />
-          <h1 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-amber-400 to-amber-200 bg-clip-text text-transparent">
+          <h1 className={`text-3xl font-extrabold tracking-tight ${isDarkMode ? "bg-gradient-to-r from-amber-400 to-amber-200 bg-clip-text text-transparent" : "light-gradient-text"}`}>
             Edusphere
           </h1>
         </div>
@@ -515,8 +521,10 @@ const CreateTest = () => {
             whileTap={{ scale: 0.96 }}
             className={`flex items-center gap-2 px-4 py-2 rounded-full font-medium ${
               walletConnected
-                ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"
-                : "bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white shadow-md shadow-amber-500/20"
+                ? isDarkMode
+                  ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"
+                  : "bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-sm"
+                : "bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white shadow-md shadow-amber-500/20 light-btn-shimmer"
             } transition-all`}
             onClick={walletConnected ? () => toast.info(`Connected: ${walletAddress}`) : () => connectWallet()}
           >
@@ -691,15 +699,19 @@ const CreateTest = () => {
                     onClick={() => setTestType("normal")}
                     className={`p-4 rounded-xl border text-left transition-all ${
                       testType === "normal"
-                        ? "bg-amber-500/20 border-amber-400 text-amber-300 font-bold shadow-md shadow-amber-500/10"
-                        : "bg-gray-800/40 border-gray-700 text-gray-400 hover:border-gray-600"
+                        ? isDarkMode
+                          ? "bg-amber-500/20 border-amber-400 text-amber-300 font-bold shadow-md shadow-amber-500/10"
+                          : "bg-amber-50 border-amber-400 text-amber-900 font-bold shadow-sm"
+                        : isDarkMode
+                        ? "bg-gray-800/40 border-gray-700 text-gray-400 hover:border-gray-600"
+                        : "bg-white border-slate-200 text-slate-600 hover:border-amber-300"
                     }`}
                   >
                     <div className="flex items-center gap-2 text-sm font-semibold mb-1">
-                      <span>📝 Normal Assessment</span>
+                      <span>📝 Normal Assessment (Unlimited Attempts)</span>
                     </div>
-                    <p className="text-xs text-gray-400 font-normal">
-                      Candidates can start and complete this assessment at any time at their own pace.
+                    <p className={`text-xs font-normal ${isDarkMode ? "text-gray-400" : "text-slate-600"}`}>
+                      Students can give this assessment unlimited times at any time with your set clock time.
                     </p>
                   </button>
 
@@ -708,15 +720,19 @@ const CreateTest = () => {
                     onClick={() => setTestType("scheduled")}
                     className={`p-4 rounded-xl border text-left transition-all ${
                       testType === "scheduled"
-                        ? "bg-amber-500/20 border-amber-400 text-amber-300 font-bold shadow-md shadow-amber-500/10"
-                        : "bg-gray-800/40 border-gray-700 text-gray-400 hover:border-gray-600"
+                        ? isDarkMode
+                          ? "bg-amber-500/20 border-amber-400 text-amber-300 font-bold shadow-md shadow-amber-500/10"
+                          : "bg-amber-50 border-amber-400 text-amber-900 font-bold shadow-sm"
+                        : isDarkMode
+                        ? "bg-gray-800/40 border-gray-700 text-gray-400 hover:border-gray-600"
+                        : "bg-white border-slate-200 text-slate-600 hover:border-amber-300"
                     }`}
                   >
                     <div className="flex items-center gap-2 text-sm font-semibold mb-1">
-                      <span>⏰ Scheduled Assessment</span>
+                      <span>⏰ Scheduled Assessment (1 Attempt Only)</span>
                     </div>
-                    <p className="text-xs text-gray-400 font-normal">
-                      Set a strict time window (e.g. 10:00 PM – 10:30 PM). Candidates can only give test within this window.
+                    <p className={`text-xs font-normal ${isDarkMode ? "text-gray-400" : "text-slate-600"}`}>
+                      Strict time window (1 attempt per student). Test clock time must be less than the window duration.
                     </p>
                   </button>
                 </div>
@@ -813,23 +829,65 @@ const CreateTest = () => {
                 </select>
               </div>
 
-              {/* Duration Minutes */}
+              {/* Test Clocktime (Minutes) */}
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider mb-2 text-gray-400">
-                  Duration (Minutes)
-                </label>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-gray-400">
+                    Clocktime (Minutes) *
+                  </label>
+                  {testType === "scheduled" && scheduleStart && scheduleEnd && (() => {
+                    const winMins = Math.floor((new Date(scheduleEnd).getTime() - new Date(scheduleStart).getTime()) / 60000);
+                    return winMins > 0 ? (
+                      <span className={`text-[11px] font-bold ${Number(durationMinutes) >= winMins ? "text-red-400" : "text-emerald-400"}`}>
+                        Window: {winMins}m (Must be &lt; {winMins}m)
+                      </span>
+                    ) : null;
+                  })()}
+                </div>
                 <input
                   type="number"
-                  min="5"
-                  max="180"
+                  min="1"
+                  max="360"
                   value={durationMinutes}
                   onChange={(e) => setDurationMinutes(e.target.value)}
-                  className={`w-full p-4 rounded-xl text-sm border focus:outline-none transition-all ${
+                  className={`w-full p-4 rounded-xl text-sm font-bold border focus:outline-none transition-all ${
                     isDarkMode
                       ? "bg-gray-800/80 border-gray-700 text-white focus:border-amber-400"
                       : "bg-white border-gray-300 text-gray-900 focus:border-amber-500"
                   }`}
                 />
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  {[10, 15, 20, 30, 45, 60].map((mins) => (
+                    <button
+                      key={mins}
+                      type="button"
+                      onClick={() => setDurationMinutes(mins)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                        Number(durationMinutes) === mins
+                          ? "bg-amber-400 text-black border-amber-400"
+                          : isDarkMode
+                          ? "bg-gray-800 border-gray-700 text-gray-300 hover:border-amber-400/50"
+                          : "bg-slate-100 border-slate-200 text-slate-700 hover:border-amber-400"
+                      }`}
+                    >
+                      {mins} min
+                    </button>
+                  ))}
+                </div>
+                <p className={`text-[11px] mt-1.5 ${isDarkMode ? "text-gray-400" : "text-slate-500"}`}>
+                  Runs in reverse while student gives test ({Math.max(0, (Number(durationMinutes) || 1) - 1)} min 59 sec, {Math.max(0, (Number(durationMinutes) || 1) - 1)} min 58 sec...).
+                </p>
+                {testType === "scheduled" && scheduleStart && scheduleEnd && (() => {
+                  const winMins = (new Date(scheduleEnd).getTime() - new Date(scheduleStart).getTime()) / 60000;
+                  if (winMins > 0 && Number(durationMinutes) >= winMins) {
+                    return (
+                      <p className="text-xs text-red-400 font-semibold mt-1.5">
+                        Clocktime ({durationMinutes}m) must be strictly less than the scheduled window ({Math.floor(winMins)}m).
+                      </p>
+                    );
+                  }
+                  return null;
+                })()}
               </div>
 
               {/* Passing Score % */}
@@ -898,12 +956,12 @@ const CreateTest = () => {
             className={`rounded-3xl p-8 border shadow-xl mb-8 ${
               isDarkMode
                 ? "bg-gray-900 border-gray-800"
-                : "bg-white/95 border-slate-200/90 shadow-xl shadow-slate-100/90"
+                : "light-glass-card"
             }`}
           >
             <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
               <div>
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-400 mb-1">
+                <div className={`flex items-center gap-2 text-xs font-semibold uppercase tracking-wider mb-1 ${isDarkMode ? "text-amber-400" : "text-amber-700"}`}>
                   <FiShuffle className="w-4 h-4" />
                   <span>Step 2: MCQ Question Bank ({questions.length} Questions)</span>
                 </div>
@@ -914,7 +972,9 @@ const CreateTest = () => {
                 <button
                   type="button"
                   onClick={() => setShowDatasetModal(true)}
-                  className="px-3.5 py-2 rounded-xl text-xs font-bold border border-amber-400/50 text-amber-300 hover:bg-amber-400 hover:text-black transition-all flex items-center gap-1.5 shadow-sm"
+                  className={`px-3.5 py-2 rounded-xl text-xs font-bold border hover:bg-amber-400 hover:text-black transition-all flex items-center gap-1.5 shadow-sm ${
+                    isDarkMode ? "border-amber-400/50 text-amber-300" : "border-amber-300 bg-amber-50 text-amber-800"
+                  }`}
                   title="Import questions from CSV, TSV or JSON dataset"
                 >
                   <FiUploadCloud className="w-3.5 h-3.5" />
@@ -923,7 +983,9 @@ const CreateTest = () => {
                 <button
                   type="button"
                   onClick={() => setShowAiModal(true)}
-                  className="px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-400/20 border border-amber-400/60 text-amber-300 hover:bg-amber-400 hover:text-black transition-all flex items-center gap-1.5 shadow-sm"
+                  className={`px-3.5 py-2 rounded-xl text-xs font-bold border hover:bg-amber-400 hover:text-black transition-all flex items-center gap-1.5 shadow-sm ${
+                    isDarkMode ? "bg-amber-400/20 border-amber-400/60 text-amber-300" : "bg-amber-100/80 border-amber-300 text-amber-800"
+                  }`}
                   title="Generate MCQs automatically from lecture notes or syllabus"
                 >
                   <FiZap className="w-3.5 h-3.5" />
@@ -932,7 +994,9 @@ const CreateTest = () => {
                 <button
                   type="button"
                   onClick={handleAddSampleQuestion}
-                  className="px-3 py-2 rounded-xl text-xs font-bold border border-gray-700 text-gray-400 hover:text-white hover:border-gray-500 transition-colors"
+                  className={`px-3 py-2 rounded-xl text-xs font-bold border transition-colors ${
+                    isDarkMode ? "border-gray-700 text-gray-400 hover:text-white hover:border-gray-500" : "border-slate-300 text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+                  }`}
                 >
                   + Sample
                 </button>
@@ -948,14 +1012,16 @@ const CreateTest = () => {
             </div>
 
             {/* Automation Options Banner */}
-            <div className="mb-6 p-4 rounded-2xl border border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-amber-400/5 to-transparent flex flex-wrap items-center justify-between gap-4">
+            <div className={`mb-6 p-4 rounded-2xl border flex flex-wrap items-center justify-between gap-4 ${
+              isDarkMode ? "border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-amber-400/5 to-transparent" : "border-amber-200 bg-amber-50/70"
+            }`}>
               <div className="flex items-center gap-3">
                 <div className="p-2.5 rounded-xl bg-amber-400 text-black shadow-md shadow-amber-400/20">
                   <FiZap className="w-5 h-5" />
                 </div>
                 <div>
-                  <h4 className="text-sm font-bold text-amber-300">Automate Test Creation</h4>
-                  <p className="text-xs text-gray-400">
+                  <h4 className={`text-sm font-bold ${isDarkMode ? "text-amber-300" : "text-amber-800"}`}>Automate Test Creation</h4>
+                  <p className={`text-xs ${isDarkMode ? "text-gray-400" : "text-slate-600"}`}>
                     Bulk-import an existing CSV / JSON dataset or let AI extract 4-option MCQs from your lecture notes in seconds.
                   </p>
                 </div>
@@ -965,7 +1031,9 @@ const CreateTest = () => {
                 <button
                   type="button"
                   onClick={() => setShowDatasetModal(true)}
-                  className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-amber-400/15 border border-amber-400/50 text-amber-300 hover:bg-amber-400 hover:text-black transition-all flex items-center gap-1.5"
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border hover:bg-amber-400 hover:text-black transition-all flex items-center gap-1.5 ${
+                    isDarkMode ? "bg-amber-400/15 border-amber-400/50 text-amber-300" : "bg-white border-amber-300 text-amber-800"
+                  }`}
                 >
                   <FiUploadCloud className="w-3.5 h-3.5" />
                   <span>Option A: Import Dataset</span>
@@ -1289,21 +1357,23 @@ const CreateTest = () => {
         onClose={() => setZoomImage(null)}
       />
 
-      {/* Option A: Structured Dataset Import Modal (CSV, TSV, JSON) */}
+      {/* Option A: Structured Dataset Import Modal (CSV, TSV, JSON, PDF, Word) */}
       <ImportDatasetModal
         isOpen={showDatasetModal}
         onClose={() => setShowDatasetModal(false)}
         onImportQuestions={handleImportQuestions}
         isDarkMode={isDarkMode}
+        initialDifficulty={difficulty}
       />
 
-      {/* Option B: AI Question Generator Modal (From Notes / Text) */}
+      {/* Option B: AI Question Generator Modal (From Notes / PDF / Word / Images) */}
       <AIGeneratorModal
         isOpen={showAiModal}
         onClose={() => setShowAiModal(false)}
         onAddQuestions={handleImportQuestions}
         isDarkMode={isDarkMode}
         initialTopic={title || category}
+        initialDifficulty={difficulty}
       />
     </div>
   );

@@ -50,6 +50,35 @@ const TestList = () => {
   const userRole = localStorage.getItem("role") || "student";
   const isEducator = userRole === "educator";
 
+  const activeEduWallet = (
+    walletAddress ||
+    localStorage.getItem("educatorWallet") ||
+    localStorage.getItem("adminWallet") ||
+    localStorage.getItem("walletAddress") ||
+    ""
+  ).trim().toLowerCase();
+
+  const activeEduName = (
+    localStorage.getItem("educatorName") ||
+    localStorage.getItem("name") ||
+    (isEducator ? localStorage.getItem("username") : "") ||
+    ""
+  ).trim().toLowerCase();
+
+  const isTestCreatedByMe = (test) => {
+    if (!isEducator || !test) return false;
+    const testOwnerWallet = (test.author_wallet_id || "").trim().toLowerCase();
+    const testOwnerName = (test.author_name || "").trim().toLowerCase();
+
+    if (testOwnerWallet) {
+      return Boolean(activeEduWallet && testOwnerWallet === activeEduWallet);
+    }
+    if (testOwnerName) {
+      return Boolean(activeEduName && testOwnerName === activeEduName);
+    }
+    return false;
+  };
+
   const loadTests = async () => {
     setLoading(true);
     try {
@@ -117,6 +146,16 @@ const TestList = () => {
     return matchesCategory && matchesSearch;
   });
 
+  const hasStudentAttempted = (testObj) => {
+    if (!testObj) return false;
+    return studentSubmissions.some(
+      (sub) =>
+        !sub.is_missed &&
+        ((sub.test_id && String(sub.test_id) === String(testObj._id)) ||
+          (sub.test_title && testObj.title && sub.test_title.trim().toLowerCase() === testObj.title.trim().toLowerCase()))
+    );
+  };
+
   const handleStartTest = (test) => {
     if (!walletConnected || !walletAddress) {
       setShowConnectModal(true);
@@ -125,18 +164,24 @@ const TestList = () => {
     const testId = typeof test === "object" ? test._id : test;
     const testObj = typeof test === "object" ? test : tests.find(t => String(t._id) === String(testId));
 
-    if (testObj && testObj.test_type === "scheduled" && testObj.schedule_start && testObj.schedule_end) {
-      const now = new Date();
-      const start = new Date(testObj.schedule_start);
-      const end = new Date(testObj.schedule_end);
-
-      if (now < start) {
-        toast.info(`🕒 Assessment not started yet! This test is scheduled from ${formatScheduleTime(testObj.schedule_start)} to ${formatScheduleTime(testObj.schedule_end)}.`);
+    if (testObj && testObj.test_type === "scheduled") {
+      if (hasStudentAttempted(testObj)) {
+        toast.error("You have already completed this scheduled assessment. Scheduled assessments can only be taken once.");
         return;
       }
-      if (now > end) {
-        toast.error(`❌ The scheduled window for this assessment ended at ${formatScheduleTime(testObj.schedule_end)}. You can no longer attempt it.`);
-        return;
+      if (testObj.schedule_start && testObj.schedule_end) {
+        const now = new Date();
+        const start = new Date(testObj.schedule_start);
+        const end = new Date(testObj.schedule_end);
+
+        if (now < start) {
+          toast.info(`🕒 Assessment not started yet! This test is scheduled from ${formatScheduleTime(testObj.schedule_start)} to ${formatScheduleTime(testObj.schedule_end)}.`);
+          return;
+        }
+        if (now > end) {
+          toast.error(`❌ The scheduled window for this assessment ended at ${formatScheduleTime(testObj.schedule_end)}. You can no longer attempt it.`);
+          return;
+        }
       }
     }
 
@@ -158,7 +203,7 @@ const TestList = () => {
       className={`min-h-screen w-full overflow-y-auto overflow-x-hidden ${
         isDarkMode
           ? "bg-gradient-to-br from-black via-gray-900 to-gray-800 text-gray-100"
-          : "bg-gradient-to-br from-slate-50 via-white to-amber-50/30 text-slate-900"
+          : "bg-transparent text-slate-900"
       } transition-colors duration-300`}
     >
       {/* Top Navbar */}
@@ -166,8 +211,8 @@ const TestList = () => {
         className={`flex justify-between items-center p-6 border-b ${
           isDarkMode
             ? "border-amber-500/20 bg-black/40"
-            : "border-slate-200/80 bg-white/85 shadow-sm"
-        } backdrop-blur-md sticky top-0 z-40`}
+            : "border-amber-200/60 bg-white/80 shadow-sm"
+        } backdrop-blur-xl sticky top-0 z-40`}
       >
         <div className="flex items-center space-x-3 cursor-pointer" onClick={() => navigate("/")}>
           <img
@@ -175,7 +220,7 @@ const TestList = () => {
             alt="Logo"
             className="w-12 h-12 rounded-full shadow-lg border border-amber-400/40"
           />
-          <h1 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-amber-400 to-amber-200 bg-clip-text text-transparent">
+          <h1 className={`text-3xl font-extrabold tracking-tight ${isDarkMode ? "bg-gradient-to-r from-amber-400 to-amber-200 bg-clip-text text-transparent" : "light-gradient-text"}`}>
             Edusphere
           </h1>
         </div>
@@ -228,8 +273,10 @@ const TestList = () => {
             whileTap={{ scale: 0.96 }}
             className={`flex items-center gap-2 px-4 py-2 rounded-full font-medium ${
               walletConnected
-                ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 shadow-sm"
-                : "bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white shadow-md shadow-amber-500/20"
+                ? isDarkMode
+                  ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 shadow-sm"
+                  : "bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-sm"
+                : "bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white shadow-md shadow-amber-500/20 light-btn-shimmer"
             } transition-all`}
             onClick={walletConnected ? () => toast.info(`Connected: ${walletAddress}`) : () => connectWallet()}
           >
@@ -302,35 +349,37 @@ const TestList = () => {
           animate={{ opacity: 1, y: 0 }}
           className={`relative rounded-3xl p-8 md:p-12 overflow-hidden border ${
             isDarkMode
-              ? "bg-gradient-to-r from-gray-900 via-gray-800 to-black border-amber-500/30"
-              : "bg-gradient-to-r from-slate-50 via-white to-amber-50/50 border-slate-200/90 shadow-xl shadow-slate-100/90"
-          } shadow-2xl`}
+              ? "bg-gradient-to-r from-gray-900 via-gray-800 to-black border-amber-500/30 shadow-2xl"
+              : "light-glass-card"
+          }`}
         >
           <div className="relative z-10 max-w-3xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold uppercase tracking-wider bg-amber-500/20 text-amber-400 border border-amber-400/30 mb-4">
+            <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold uppercase tracking-wider border mb-4 ${
+              isDarkMode ? "bg-amber-500/20 text-amber-400 border-amber-400/30" : "bg-amber-100/80 text-amber-800 border-amber-300"
+            }`}>
               <FiShield className="w-3.5 h-3.5" />
               MetaMask Verified • Anti-Cheat Integrity • Zero Gas
             </div>
             <h1 className="text-4xl md:text-5xl font-black mb-4 tracking-tight">
-              Edusphere <span className="text-amber-400">Test Facility</span>
+              Edusphere <span className={isDarkMode ? "text-amber-400" : "light-gradient-text"}>Test Facility</span>
             </h1>
-            <p className={`text-base md:text-lg mb-6 leading-relaxed ${isDarkMode ? "text-gray-300" : "text-gray-700"}`}>
+            <p className={`text-base md:text-lg mb-6 leading-relaxed ${isDarkMode ? "text-gray-300" : "text-slate-600"}`}>
               Challenge your mastery in Web3, Smart Contracts, DeFi, Frontend, and AI through proctored,
               randomized MCQ assessments. Built with strict anti-copy security, automated grading, and
               instant educator solutions.
             </p>
 
             <div className="flex flex-wrap gap-4 items-center">
-              <div className="flex items-center gap-2 text-sm font-medium px-4 py-2 rounded-xl bg-amber-500/10 border border-amber-500/20">
-                <FiShuffle className="text-amber-400" />
+              <div className={`flex items-center gap-2 text-sm font-medium px-4 py-2 rounded-xl border ${isDarkMode ? "bg-amber-500/10 border-amber-500/20" : "bg-amber-50/90 border-amber-200 text-slate-800"}`}>
+                <FiShuffle className={isDarkMode ? "text-amber-400" : "text-amber-600"} />
                 <span>Random Question Sampling</span>
               </div>
-              <div className="flex items-center gap-2 text-sm font-medium px-4 py-2 rounded-xl bg-amber-500/10 border border-amber-500/20">
-                <FiLock className="text-amber-400" />
+              <div className={`flex items-center gap-2 text-sm font-medium px-4 py-2 rounded-xl border ${isDarkMode ? "bg-amber-500/10 border-amber-500/20" : "bg-amber-50/90 border-amber-200 text-slate-800"}`}>
+                <FiLock className={isDarkMode ? "text-amber-400" : "text-amber-600"} />
                 <span>Protected Anti-Copy Platform</span>
               </div>
-              <div className="flex items-center gap-2 text-sm font-medium px-4 py-2 rounded-xl bg-amber-500/10 border border-amber-500/20">
-                <FiAward className="text-amber-400" />
+              <div className={`flex items-center gap-2 text-sm font-medium px-4 py-2 rounded-xl border ${isDarkMode ? "bg-amber-500/10 border-amber-500/20" : "bg-amber-50/90 border-amber-200 text-slate-800"}`}>
+                <FiAward className={isDarkMode ? "text-amber-400" : "text-amber-600"} />
                 <span>Instant Verified Solutions</span>
               </div>
             </div>
@@ -413,6 +462,8 @@ const TestList = () => {
               const isUpcoming = isScheduled && scheduleStart && now < scheduleStart;
               const isLive = isScheduled && scheduleStart && scheduleEnd && now >= scheduleStart && now <= scheduleEnd;
               const isExpired = isScheduled && scheduleEnd && now > scheduleEnd;
+              const attemptedBefore = !isEducator && hasStudentAttempted(test);
+              const isScheduledAttempted = Boolean(isScheduled && attemptedBefore);
 
               return (
                 <motion.div
@@ -424,7 +475,7 @@ const TestList = () => {
                   className={`rounded-2xl p-6 border flex flex-col justify-between transition-all ${
                     isDarkMode
                       ? "bg-gray-900/90 border-gray-800 hover:border-amber-400/50 shadow-lg"
-                      : "bg-white/95 border-slate-200/90 shadow-xl shadow-slate-200/50 hover:border-amber-400 hover:shadow-amber-100/60"
+                      : "light-glass-card"
                   }`}
                 >
                   <div>
@@ -435,19 +486,21 @@ const TestList = () => {
                           test.category.slice(0, 2).map((cat, i) => (
                             <span
                               key={i}
-                              className="text-xs px-2.5 py-1 rounded-full font-medium bg-amber-500/15 text-amber-400 border border-amber-400/30"
+                              className={`text-xs px-2.5 py-1 rounded-full font-semibold border ${
+                                isDarkMode ? "bg-amber-500/15 text-amber-400 border-amber-400/30" : "bg-amber-50 text-amber-800 border-amber-200"
+                              }`}
                             >
                               {cat}
                             </span>
                           ))}
                       </div>
                       <span
-                        className={`text-xs px-2.5 py-0.5 rounded-md font-semibold ${
+                        className={`text-xs px-2.5 py-0.5 rounded-md font-semibold border ${
                           test.difficulty === "Advanced"
-                            ? "bg-red-500/20 text-red-400 border border-red-500/30"
+                            ? isDarkMode ? "bg-red-500/20 text-red-400 border-red-500/30" : "bg-red-50 text-red-700 border-red-200"
                             : test.difficulty === "Intermediate"
-                            ? "bg-blue-500/20 text-blue-400 border border-blue-500/30"
-                            : "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
+                            ? isDarkMode ? "bg-blue-500/20 text-blue-400 border-blue-500/30" : "bg-blue-50 text-blue-700 border-blue-200"
+                            : isDarkMode ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/30" : "bg-emerald-50 text-emerald-700 border-emerald-200"
                         }`}
                       >
                         {test.difficulty || "Intermediate"}
@@ -488,11 +541,11 @@ const TestList = () => {
                     </p>
 
                     {/* Test Metadata stats */}
-                    <div className="grid grid-cols-3 gap-2 py-3 px-3 rounded-xl mb-6 bg-amber-500/5 border border-amber-500/10 text-center">
+                    <div className="grid grid-cols-3 gap-2 py-3 px-3 rounded-xl mb-4 bg-amber-500/5 border border-amber-500/10 text-center">
                       <div>
                         <div className="flex items-center justify-center gap-1 text-xs text-gray-400 mb-1">
                           <FiClock className="w-3.5 h-3.5 text-amber-400" />
-                          <span>Time</span>
+                          <span>Clock Time</span>
                         </div>
                         <span className="font-bold text-sm">{test.duration_minutes || 15}m</span>
                       </div>
@@ -511,6 +564,16 @@ const TestList = () => {
                         <span className="font-bold text-sm">{test.passing_score || 60}%</span>
                       </div>
                     </div>
+
+                    <div className="mb-4 flex items-center justify-between text-[11px] font-bold">
+                      <span className={`px-2.5 py-0.5 rounded-full border ${
+                        isScheduled
+                          ? isDarkMode ? "bg-purple-500/15 text-purple-300 border-purple-500/30" : "bg-purple-50 text-purple-700 border-purple-200"
+                          : isDarkMode ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30" : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                      }`}>
+                        {isScheduled ? "🔒 1 Attempt Only (Scheduled)" : "♾️ Unlimited Attempts (Normal)"}
+                      </span>
+                    </div>
                   </div>
 
                     {/* Card Footer */}
@@ -522,15 +585,45 @@ const TestList = () => {
                       </span>
                     </div>
 
-                    {/* Educators see "View Student Marks" instead of "Take Assessment" */}
+                    {/* Educators see "View Student Marks" ONLY for tests they created */}
                     {isEducator ? (
-                      <Link
-                        to={`/educator-marks?testId=${encodeURIComponent(test._id || "")}&testTitle=${encodeURIComponent(test.title || "")}`}
-                        className="w-full py-3 rounded-xl font-bold text-sm bg-gradient-to-r from-emerald-500 to-emerald-400 hover:from-emerald-400 hover:to-emerald-300 text-black shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 transition-all active:scale-95"
-                      >
-                        <FiAward className="w-4 h-4" />
-                        <span>View Student Marks</span>
-                      </Link>
+                      isTestCreatedByMe(test) ? (
+                        <Link
+                          to={`/educator-marks?testId=${encodeURIComponent(test._id || "")}&testTitle=${encodeURIComponent(test.title || "")}`}
+                          className="w-full py-3 rounded-xl font-bold text-sm bg-gradient-to-r from-emerald-500 to-emerald-400 hover:from-emerald-400 hover:to-emerald-300 text-black shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 transition-all active:scale-95"
+                        >
+                          <FiAward className="w-4 h-4" />
+                          <span>View Student Marks</span>
+                        </Link>
+                      ) : (
+                        <div
+                          className={`w-full py-2.5 px-3 rounded-xl font-semibold text-xs border flex items-center justify-center gap-2 ${
+                            isDarkMode
+                              ? "bg-gray-800/70 text-gray-400 border-gray-700"
+                              : "bg-slate-100 text-slate-600 border-slate-200"
+                          }`}
+                        >
+                          <FiLock className="w-3.5 h-3.5 shrink-0" />
+                          <span>Marks Restricted to Creator</span>
+                        </div>
+                      )
+                    ) : isScheduledAttempted ? (
+                      <div className="space-y-2">
+                        <button
+                          disabled
+                          className="w-full py-3 rounded-xl font-bold text-sm bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 cursor-not-allowed flex items-center justify-center gap-2"
+                        >
+                          <FiCheckCircle className="w-4 h-4" />
+                          <span>Attempted (1/1 Used)</span>
+                        </button>
+                        <Link
+                          to="/my-test-marks"
+                          className="w-full py-2 rounded-xl font-bold text-xs bg-amber-500/15 text-amber-400 border border-amber-500/30 hover:bg-amber-500/25 flex items-center justify-center gap-1.5 transition-all"
+                        >
+                          <FiEye className="w-3.5 h-3.5" />
+                          <span>View My Score</span>
+                        </Link>
+                      </div>
                     ) : isScheduled && isExpired ? (
                       <button
                         disabled
@@ -553,23 +646,28 @@ const TestList = () => {
                         className="w-full py-3 rounded-xl font-bold text-sm bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-black shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 transition-all active:scale-95"
                       >
                         <FiCheckCircle className="w-4 h-4" />
-                        <span>{isScheduled ? "Give Test (Live Window)" : "Give Test"}</span>
+                        <span>
+                          {isScheduled
+                            ? "Give Test (1 Attempt Only)"
+                            : attemptedBefore
+                            ? "Retake Test (Unlimited)"
+                            : "Give Test"}
+                        </span>
                       </button>
                     )}
 
-                    {isEducator && (
+                    {isTestCreatedByMe(test) && (
                       <button
                         onClick={async (e) => {
                           e.stopPropagation();
                           if (window.confirm(`Delete "${test.title}"? This cannot be undone.`)) {
-                            setTests((prev) => prev.filter((t) => String(t._id) !== String(test._id)));
-                            const result = await deleteTest(test._id, walletAddress);
+                            const result = await deleteTest(test._id, activeEduWallet, activeEduName);
                             if (result.success) {
+                              setTests((prev) => prev.filter((t) => String(t._id) !== String(test._id)));
                               toast.success("Test deleted successfully!");
                               loadTests();
                             } else {
-                              toast.error("Failed to delete test.");
-                              loadTests();
+                              toast.error(result.error || "Only the educator who created this test can delete it.");
                             }
                           }
                         }}

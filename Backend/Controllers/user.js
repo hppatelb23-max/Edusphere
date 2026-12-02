@@ -661,20 +661,113 @@ async function GetCoins(req,res){
     }
 }
 
-async function UpdateCoins(req,res){
-    try{
-        if(!req.user){
-            return res.status(401).json({error : "Unauthorized Access"})
+async function UpdateCoins(req, res) {
+    try {
+        if (!req.user) {
+            return res.status(401).json({ error: "Unauthorized Access" });
         }
         const user = await Users.findById(req.user._id);
-        const {coins} = req.body;   
-        user.coins = coins;
+        if (!user) {
+            return res.status(404).json({ error: "Student account not found." });
+        }
+
+        const {
+            coins,
+            coins_redeemed,
+            ethers_reward,
+            blockchain_hash,
+            student_wallet,
+            student_name
+        } = req.body;
+
+        const nextCoins = Number(coins);
+        if (Number.isNaN(nextCoins) || nextCoins < 0) {
+            return res.status(400).json({ error: "Invalid coin balance value." });
+        }
+
+        const previousCoins = Number(user.coins !== undefined && user.coins !== null ? user.coins : 500);
+        const redeemedCoins = Number(
+            coins_redeemed !== undefined && coins_redeemed !== null
+                ? coins_redeemed
+                : Math.max(0, previousCoins - nextCoins)
+        );
+
+        if (redeemedCoins > 0 && previousCoins < redeemedCoins) {
+            return res.status(400).json({ error: "Insufficient coins to redeem this offer." });
+        }
+
+        user.coins = nextCoins;
         await user.save();
         await persistModel('users', Users);
 
-        return res.status(200).json({message : "Coins updated successfully", coins : coins});
-    }catch(error){
-        return res.status(500).json({error : "Error with the server"})
+        let redeemTx = null;
+        let receipt = null;
+
+        if (redeemedCoins > 0) {
+            const resolvedStudentName = String(
+                student_name || user.locked_account_name || user.user_name || "Student"
+            ).trim();
+            const resolvedStudentWallet = String(
+                student_wallet || user.metamask_wallet_id || ""
+            ).trim();
+            const ethReward = Number(ethers_reward || 0);
+            const invoiceNo = `EDURED-${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 90 + 10)}`;
+            const redeemTxId = blockchain_hash || `REDEEM-${Date.now()}-${Math.floor(Math.random() * 9000 + 1000)}`;
+            const resolvedHash = blockchain_hash || (
+                "0x" + crypto.createHash("sha256").update(`${resolvedStudentWallet}:${redeemTxId}:${redeemedCoins}:${Date.now()}`).digest("hex")
+            );
+            const purchasedAt = new Date();
+
+            redeemTx = await Transactions.create({
+                user_id: user._id,
+                account_role: "student",
+                role: "Student",
+                student_name: resolvedStudentName,
+                student_wallet: resolvedStudentWallet,
+                educator_name: "Edusphere Rewards Treasury",
+                educator_wallet: "",
+                courses_purchased: null,
+                course_title: `Coin Redemption (${redeemedCoins} Coins -> ${ethReward} ETH)`,
+                transaction_type: "coin_redeem",
+                coins_redeemed: redeemedCoins,
+                invoice_no: invoiceNo,
+                transaction_address: redeemTxId,
+                blockchain_hash: resolvedHash,
+                payment_method: `Coins Redeemed (${redeemedCoins} Coins)`,
+                amount: ethReward,
+                currency: "ETH",
+                status: "SUCCESS",
+                purchased_date: purchasedAt
+            });
+            await persistModel('transactions', Transactions);
+
+            receipt = {
+                type: "COIN_REDEMPTION_RECEIPT",
+                invoice_no: invoiceNo,
+                transaction_id: redeemTx._id,
+                transaction_address: redeemTxId,
+                blockchain_hash: resolvedHash,
+                student_name: resolvedStudentName,
+                student_wallet: resolvedStudentWallet,
+                coins_redeemed: redeemedCoins,
+                remaining_coins: user.coins,
+                ethers_reward: ethReward,
+                amount: ethReward,
+                currency: "ETH",
+                payment_method: `Coins Redeemed (${redeemedCoins} Coins)`,
+                status: "SUCCESS",
+                date: purchasedAt.toISOString()
+            };
+        }
+
+        return res.status(200).json({
+            message: redeemedCoins > 0 ? "Coins redeemed successfully!" : "Coins updated successfully",
+            coins: user.coins,
+            transaction: redeemTx,
+            receipt: receipt
+        });
+    } catch (error) {
+        return res.status(500).json({ error: "Error with the server: " + error.message });
     }
 }
 

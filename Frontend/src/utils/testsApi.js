@@ -1,5 +1,5 @@
 import axios from "axios";
-import { API_BASE_URL } from "./api";
+import { API_BASE_URL, getCookie } from "./api";
 import { deleteProctorRecording, clearAllProctorRecordings } from "./proctorRecordingDB";
 import {
   dummySampleTests,
@@ -12,6 +12,50 @@ import {
   getDeletedTestIds,
   markTestAsDeleted
 } from "./dummyTests";
+
+const getActiveEducatorIdentity = (educatorWallet = "", educatorName = "") => {
+  const role = localStorage.getItem("role") || "";
+  const activeWallet = String(
+    educatorWallet ||
+    localStorage.getItem("educatorWallet") ||
+    localStorage.getItem("adminWallet") ||
+    localStorage.getItem("walletAddress") ||
+    ""
+  ).trim();
+  const activeName = String(
+    educatorName ||
+    localStorage.getItem("educatorName") ||
+    localStorage.getItem("name") ||
+    (role === "educator" ? localStorage.getItem("username") : "") ||
+    ""
+  ).trim();
+  return { activeWallet, activeName };
+};
+
+const getEducatorHeaders = (activeWallet = "", activeName = "") => {
+  const token = getCookie("admin");
+  return {
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(activeWallet ? { "x-wallet-address": activeWallet } : {}),
+    ...(activeName ? { "x-educator-name": activeName } : {})
+  };
+};
+
+export const isTestOwnedByEducator = (test, activeWallet = "", activeName = "") => {
+  if (!test) return false;
+  const ownerWallet = String(test.author_wallet_id || "").trim().toLowerCase();
+  const ownerName = String(test.author_name || "").trim().toLowerCase();
+  const myWallet = String(activeWallet || "").trim().toLowerCase();
+  const myName = String(activeName || "").trim().toLowerCase();
+
+  if (ownerWallet) {
+    return Boolean(myWallet && ownerWallet === myWallet);
+  }
+  if (ownerName) {
+    return Boolean(myName && ownerName === myName);
+  }
+  return false;
+};
 
 export const fetchAllTests = async () => {
   const deletedIds = getDeletedTestIds();
@@ -38,9 +82,12 @@ export const fetchAllTests = async () => {
   return getStoredTests().filter(t => !deletedIds.has(String(t._id)) && !deletedIds.has(t._id));
 };
 
-export const fetchTestById = async (id, randomize = false) => {
+export const fetchTestById = async (id, randomize = false, studentWallet = "", studentName = "") => {
   try {
-    const res = await axios.get(`${API_BASE_URL}/tests/${id}?randomize=${randomize}`, { timeout: 10000 });
+    const params = new URLSearchParams({ randomize: String(randomize) });
+    if (studentWallet) params.append("student_wallet", studentWallet);
+    if (studentName) params.append("student_name", studentName);
+    const res = await axios.get(`${API_BASE_URL}/tests/${id}?${params.toString()}`, { timeout: 10000 });
     if (res.data?.test) {
       return res.data.test;
     }
@@ -94,10 +141,18 @@ export const submitTestAnswers = async (submissionData) => {
       timeout: 5000
     });
     if (res.status === 200 && res.data?.result) {
+      const localTests = getStoredTests();
+      const matchedTest = localTests.find(
+        (t) =>
+          (test_id && String(t._id) === String(test_id)) ||
+          (res.data.result.test_title && String(t.title || "").trim().toLowerCase() === String(res.data.result.test_title).trim().toLowerCase())
+      );
       // Save locally too so educator gradebook updates immediately
       saveSubmissionLocally({
         test_id: test_id,
         test_title: res.data.result.test_title,
+        author_wallet_id: res.data.result.author_wallet_id || submissionData.author_wallet_id || matchedTest?.author_wallet_id || "",
+        author_name: res.data.result.author_name || submissionData.author_name || matchedTest?.author_name || "",
         student_wallet_id: student_wallet_id,
         student_name: submissionData.student_name || "",
         score_percentage: res.data.result.score_percentage,
@@ -116,6 +171,13 @@ export const submitTestAnswers = async (submissionData) => {
       return { success: true, result: res.data.result };
     }
   } catch (err) {
+    if (err.response) {
+      return {
+        success: false,
+        alreadyAttempted: err.response.status === 403,
+        error: err.response?.data?.error || "Failed to submit assessment."
+      };
+    }
     console.warn("Backend submit test failed, grading offline:", err.message);
   }
 
@@ -234,13 +296,22 @@ export const fetchMySubmissions = async (studentWallet, studentName) => {
   return combined;
 };
 
-export const fetchEducatorSubmissions = async (educatorWallet) => {
+export const fetchEducatorSubmissions = async (educatorWallet, educatorName = "") => {
+  const { activeWallet, activeName } = getActiveEducatorIdentity(educatorWallet, educatorName);
+  if (!activeWallet && !activeName) {
+    return [];
+  }
+
   let backendSubmissions = [];
   try {
-    const url = educatorWallet
-      ? `${API_BASE_URL}/tests/submissions/all?educator_wallet=${educatorWallet}`
-      : `${API_BASE_URL}/tests/submissions/all`;
-    const res = await axios.get(url, { timeout: 5000 });
+    const res = await axios.get(`${API_BASE_URL}/tests/submissions/all`, {
+      params: {
+        ...(activeWallet ? { educator_wallet: activeWallet } : {}),
+        ...(activeName ? { educator_name: activeName } : {})
+      },
+      headers: getEducatorHeaders(activeWallet, activeName),
+      timeout: 5000
+    });
     if (res.data?.submissions && Array.isArray(res.data.submissions)) {
       backendSubmissions = res.data.submissions;
     }
@@ -248,7 +319,36 @@ export const fetchEducatorSubmissions = async (educatorWallet) => {
     console.warn("Backend submissions failed, loading local gradebook:", err.message);
   }
 
-  // Merge with local submissions, strictly deduplicating so records NEVER appear twice
+  let allKnownTests = [];
+  try {
+    allKnownTests = await fetchAllTests();
+  } catch (e) {
+    allKnownTests = getStoredTests();
+  }
+
+  const testsById = new Map();
+  const testsByTitle = new Map();
+  (allKnownTests || []).forEach((t) => {
+    if (!t) return;
+    if (t._id) testsById.set(String(t._id), t);
+    if (t.title) testsByTitle.set(String(t.title).trim().toLowerCase(), t);
+  });
+
+  const isSubmissionFromMyTest = (sub) => {
+    if (!sub) return false;
+    if (sub.author_wallet_id) {
+      return isTestOwnedByEducator(sub, activeWallet, activeName);
+    }
+    const matchedTest =
+      (sub.test_id && testsById.get(String(sub.test_id))) ||
+      (sub.test_title && testsByTitle.get(String(sub.test_title).trim().toLowerCase()));
+    if (matchedTest) {
+      return isTestOwnedByEducator(matchedTest, activeWallet, activeName);
+    }
+    return isTestOwnedByEducator(sub, activeWallet, activeName);
+  };
+
+  // Merge with local submissions, strictly filtering to ONLY tests created by this educator
   const local = getStoredSubmissions();
   const seenSubIds = new Set();
   const seenRecIds = new Set();
@@ -256,7 +356,7 @@ export const fetchEducatorSubmissions = async (educatorWallet) => {
   const deduplicated = [];
 
   const addUnique = (s) => {
-    if (!s) return;
+    if (!s || !isSubmissionFromMyTest(s)) return;
     const subId = String(s.submission_id || s._id || "").trim();
     const recId = s.recording_id ? String(s.recording_id).trim() : "";
     const testId = String(s.test_id || s.test_title || "").trim();
@@ -278,30 +378,101 @@ export const fetchEducatorSubmissions = async (educatorWallet) => {
 
   // Process backend submissions first (authoritative)
   backendSubmissions.forEach(addUnique);
-  // Then merge any purely offline local submissions
+  // Then merge any purely offline local submissions for tests created by this educator
   local.forEach(addUnique);
 
   return deduplicated;
 };
 
 
-export const deleteTest = async (testId, educatorWallet) => {
-  // Always mark as deleted in browser storage and purge from local custom list
-  markTestAsDeleted(testId);
+export const deleteTest = async (testId, educatorWallet, educatorName = "") => {
+  const activeWallet = String(
+    educatorWallet ||
+    localStorage.getItem("educatorWallet") ||
+    localStorage.getItem("adminWallet") ||
+    localStorage.getItem("walletAddress") ||
+    ""
+  ).trim();
+  const activeName = String(
+    educatorName ||
+    localStorage.getItem("educatorName") ||
+    localStorage.getItem("name") ||
+    (localStorage.getItem("role") === "educator" ? localStorage.getItem("username") : "") ||
+    ""
+  ).trim();
+
+  // Verify ownership against locally cached tests before mutating local state
+  try {
+    const localTests = getStoredTests();
+    const matchedLocal = localTests.find((t) => String(t._id) === String(testId));
+    if (matchedLocal) {
+      const ownerWallet = String(matchedLocal.author_wallet_id || "").trim().toLowerCase();
+      const ownerName = String(matchedLocal.author_name || "").trim().toLowerCase();
+      const isLocalOwner = ownerWallet
+        ? Boolean(activeWallet && ownerWallet === activeWallet.toLowerCase())
+        : Boolean(ownerName && activeName && ownerName === activeName.toLowerCase());
+      if (!isLocalOwner) {
+        return {
+          success: false,
+          unauthorized: true,
+          error: "Access denied: Only the educator account that created this test can delete it."
+        };
+      }
+    }
+  } catch (e) {}
 
   try {
+    const token = getCookie("admin");
     const res = await axios.delete(`${API_BASE_URL}/tests/${testId}`, {
-      data: { educator_wallet: educatorWallet },
+      data: { educator_wallet: activeWallet, educator_name: activeName },
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(activeWallet ? { "x-wallet-address": activeWallet } : {}),
+        ...(activeName ? { "x-educator-name": activeName } : {})
+      },
       timeout: 5000
     });
     if (res.status === 200) {
+      markTestAsDeleted(testId);
       return { success: true };
     }
   } catch (err) {
-    console.warn("Delete test backend notice (handled locally):", err.message);
-    return { success: true, offlineOnly: true };
+    if (err.response) {
+      const msg =
+        err.response?.data?.error ||
+        (err.response.status === 403 || err.response.status === 401
+          ? "Access denied: Only the educator account that created this test can delete it."
+          : "Failed to delete test.");
+      return {
+        success: false,
+        unauthorized: err.response.status === 403 || err.response.status === 401,
+        error: msg
+      };
+    }
+
+    // Pure offline fallback: only delete locally if test exists locally and belongs to this educator
+    try {
+      const localTests = getStoredTests();
+      const matchedLocal = localTests.find((t) => String(t._id) === String(testId));
+      if (matchedLocal) {
+        const ownerWallet = String(matchedLocal.author_wallet_id || "").trim().toLowerCase();
+        const ownerName = String(matchedLocal.author_name || "").trim().toLowerCase();
+        const isLocalOwner = ownerWallet
+          ? Boolean(activeWallet && ownerWallet === activeWallet.toLowerCase())
+          : Boolean(ownerName && activeName && ownerName === activeName.toLowerCase());
+        if (isLocalOwner) {
+          markTestAsDeleted(testId);
+          return { success: true, offlineOnly: true };
+        }
+      }
+    } catch (e) {}
+
+    return {
+      success: false,
+      error: "Unable to verify ownership with server. Please try again when connected."
+    };
   }
-  return { success: true };
+  return { success: false, error: "Failed to delete test." };
 };
 
 const LOCAL_STORAGE_SUBMISSIONS_KEY = "edusphere_test_submissions_v1";
@@ -309,7 +480,9 @@ const LOCAL_STORAGE_SUBMISSIONS_KEY = "edusphere_test_submissions_v1";
 /**
  * Delete a single student's submission record and associated proctor recording
  */
-export const deleteStudentSubmission = async (submissionId, recordingId) => {
+export const deleteStudentSubmission = async (submissionId, recordingId, educatorWallet = "", educatorName = "") => {
+  const { activeWallet, activeName } = getActiveEducatorIdentity(educatorWallet, educatorName);
+
   // 1. Delete webcam video recording from IndexedDB/memory
   if (recordingId) {
     try {
@@ -333,7 +506,11 @@ export const deleteStudentSubmission = async (submissionId, recordingId) => {
 
   // 3. Delete from backend if running
   try {
-    const res = await axios.delete(`${API_BASE_URL}/tests/submissions/${submissionId}`, { timeout: 4000 });
+    const res = await axios.delete(`${API_BASE_URL}/tests/submissions/${submissionId}`, {
+      data: { educator_wallet: activeWallet, educator_name: activeName },
+      headers: getEducatorHeaders(activeWallet, activeName),
+      timeout: 4000
+    });
     return { success: true, message: res.data?.message || "Record deleted." };
   } catch (err) {
     console.warn("Backend submission delete failed (handled locally):", err.message);
@@ -344,7 +521,9 @@ export const deleteStudentSubmission = async (submissionId, recordingId) => {
 /**
  * Delete only the video recording for a submission, keeping the score history intact
  */
-export const deleteStudentRecordingOnly = async (submissionId, recordingId) => {
+export const deleteStudentRecordingOnly = async (submissionId, recordingId, educatorWallet = "", educatorName = "") => {
+  const { activeWallet, activeName } = getActiveEducatorIdentity(educatorWallet, educatorName);
+
   if (recordingId) {
     try {
       await deleteProctorRecording(recordingId);
@@ -370,7 +549,11 @@ export const deleteStudentRecordingOnly = async (submissionId, recordingId) => {
 
   // Update in backend
   try {
-    const res = await axios.delete(`${API_BASE_URL}/tests/submissions/recording/${submissionId}`, { timeout: 4000 });
+    const res = await axios.delete(`${API_BASE_URL}/tests/submissions/recording/${submissionId}`, {
+      data: { educator_wallet: activeWallet, educator_name: activeName },
+      headers: getEducatorHeaders(activeWallet, activeName),
+      timeout: 4000
+    });
     return { success: true, message: res.data?.message || "Recording removed." };
   } catch (err) {
     console.warn("Backend recording delete failed:", err.message);
@@ -379,28 +562,45 @@ export const deleteStudentRecordingOnly = async (submissionId, recordingId) => {
 };
 
 /**
- * Clear all submissions history and recordings for an educator
+ * Clear all submissions history and recordings ONLY for tests created by this educator
  */
-export const clearAllStudentSubmissions = async (educatorWallet) => {
-  // 1. Wipe all local proctor recordings
-  try {
-    await clearAllProctorRecordings();
-  } catch (e) {
-    console.warn("Failed to clear proctor recordings:", e);
-  }
+export const clearAllStudentSubmissions = async (educatorWallet, educatorName = "") => {
+  const { activeWallet, activeName } = getActiveEducatorIdentity(educatorWallet, educatorName);
+  const ownedTests = getStoredTests().filter((t) => isTestOwnedByEducator(t, activeWallet, activeName));
+  const ownedTestIds = new Set(ownedTests.map((t) => String(t._id)));
+  const ownedTestTitles = new Set(ownedTests.map((t) => String(t.title || "").trim().toLowerCase()));
 
-  // 2. Wipe local storage submissions
+  // 1. Wipe local storage submissions ONLY belonging to this educator's tests
   try {
-    localStorage.setItem(LOCAL_STORAGE_SUBMISSIONS_KEY, JSON.stringify([]));
+    const raw = localStorage.getItem(LOCAL_STORAGE_SUBMISSIONS_KEY) || "[]";
+    const parsed = JSON.parse(raw);
+    const remaining = [];
+    for (const s of parsed) {
+      if (!s) continue;
+      const isMine =
+        (s.author_wallet_id && isTestOwnedByEducator(s, activeWallet, activeName)) ||
+        (s.test_id && ownedTestIds.has(String(s.test_id))) ||
+        (s.test_title && ownedTestTitles.has(String(s.test_title).trim().toLowerCase()));
+      if (isMine) {
+        if (s.recording_id) {
+          try { await deleteProctorRecording(s.recording_id); } catch (e) {}
+        }
+      } else {
+        remaining.push(s);
+      }
+    }
+    localStorage.setItem(LOCAL_STORAGE_SUBMISSIONS_KEY, JSON.stringify(remaining));
   } catch (err) {
     console.warn("Failed to clear local submissions:", err);
   }
 
-  // 3. Clear backend submissions
+  // 2. Clear backend submissions for this educator's tests only
   try {
-    const res = await axios.post(`${API_BASE_URL}/tests/submissions/clear`, {
-      educator_wallet: educatorWallet
-    }, { timeout: 4000 });
+    const res = await axios.post(
+      `${API_BASE_URL}/tests/submissions/clear`,
+      { educator_wallet: activeWallet, educator_name: activeName },
+      { headers: getEducatorHeaders(activeWallet, activeName), timeout: 4000 }
+    );
     return { success: true, message: res.data?.message || "All records cleared." };
   } catch (err) {
     console.warn("Backend clear failed (handled locally):", err.message);

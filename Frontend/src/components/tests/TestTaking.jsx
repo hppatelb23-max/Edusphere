@@ -24,12 +24,14 @@ import {
   FiSmartphone,
   FiPlay,
   FiMaximize2,
-  FiZoomIn
+  FiZoomIn,
+  FiMic,
+  FiMicOff
 } from "react-icons/fi";
 import { toast } from "react-toastify";
 import { useWallet } from "../../context/WalletProvider";
 import { useThemeStore } from "../../store/themeStore";
-import { fetchTestById, submitTestAnswers } from "../../utils/testsApi";
+import { fetchTestById, submitTestAnswers, fetchMySubmissions } from "../../utils/testsApi";
 import { saveProctorRecording } from "../../utils/proctorRecordingDB";
 import { API_BASE_URL } from "../../utils/api";
 import { gradeTestSubmissionLocally, saveSubmissionLocally } from "../../utils/dummyTests";
@@ -61,9 +63,13 @@ const TestTaking = () => {
   const [showCheatingWarning, setShowCheatingWarning] = useState(false);
   const [tabSwitchCount, setTabSwitchCount] = useState(0);
   const [zoomImage, setZoomImage] = useState(null); // { src, alt } for zoom modal
+  const [alreadyAttemptedScheduled, setAlreadyAttemptedScheduled] = useState(false);
 
-  // ── Camera Proctoring State ──────────────────────────────────────
+  // ── Camera & Audio Proctoring State ──────────────────────────────
+  const [recordWithAudio, setRecordWithAudio] = useState(true);
   const [cameraPermission, setCameraPermission] = useState("idle"); // 'idle'|'requesting'|'granted'|'denied'
+  const [audioPermission, setAudioPermission] = useState("idle");   // 'idle'|'granted'|'denied'|'disabled'
+  const [audioLevel, setAudioLevel] = useState(0);                  // 0-100 live mic check during setup
   const [cameraStream, setCameraStream] = useState(null);
   const [brightness, setBrightness] = useState(255);       // 0-255
   const [isCheating, setIsCheating] = useState(false);     // true = red dot (too dark), false = green dot (proper light)
@@ -76,8 +82,9 @@ const TestTaking = () => {
   const brightnessIntervalRef = useRef(null);
   const timerRef = useRef(null);
 
-  // Video recording refs (stored for Educator review)
+  // Video + Audio recording refs (stored for Educator review)
   const mediaRecorderRef = useRef(null);
+  const recorderMimeTypeRef = useRef("video/webm");
   const recordedChunksRef = useRef([]);
   const proctorLogsRef = useRef([]);
   const lastWasCheatingRef = useRef(false);
@@ -133,11 +140,12 @@ const TestTaking = () => {
           part1RecordingIdRef.current = `rec_${test?._id || id}_${walletAddress ? walletAddress.slice(0, 8) : "stu"}_part1_${Date.now()}`;
         }
         try {
-          const vBlob = new Blob(recordedChunksRef.current, { type: "video/webm" });
+          const vBlob = new Blob(recordedChunksRef.current, { type: recorderMimeTypeRef.current || "video/webm" });
           saveProctorRecording(part1RecordingIdRef.current, vBlob, {
             test_id: test?._id || id,
             test_title: test?.title || "Assessment",
             student_wallet_id: walletAddress || "guest_student",
+            has_audio: Boolean(cameraStream?.getAudioTracks().some((t) => t.enabled)),
             part: 1,
             part_label: "Part 1 (Before Tab Close / Shutdown)",
             created_at: new Date().toISOString()
@@ -256,11 +264,38 @@ const TestTaking = () => {
       } catch (e) {}
 
       // If test was paused with saved questions, do not re-randomize
-      const data = await fetchTestById(id, pausedRecord ? false : true);
+      const data = await fetchTestById(id, pausedRecord ? false : true, walletAddress, studentName);
       if (!data) {
         toast.error("Test not found");
         navigate("/tests");
         return;
+      }
+
+      // Enforce single-attempt limit for scheduled assessments
+      if (!isEducator && data.test_type === "scheduled") {
+        let alreadyDone = Boolean(data.already_attempted);
+        if (!alreadyDone) {
+          try {
+            const subs = await fetchMySubmissions(walletAddress, studentName);
+            alreadyDone = (subs || []).some(
+              (sub) =>
+                !sub.is_missed &&
+                ((sub.test_id && String(sub.test_id) === String(data._id)) ||
+                  (sub.test_title && data.title && sub.test_title.trim().toLowerCase() === data.title.trim().toLowerCase()))
+            );
+          } catch (e) {}
+        }
+        if (alreadyDone) {
+          try {
+            localStorage.removeItem("edusphere_active_paused_test");
+            if (walletAddress) localStorage.removeItem(`edusphere_paused_test_${walletAddress.toLowerCase()}`);
+            if (studentName) localStorage.removeItem(`edusphere_paused_test_${studentName.toLowerCase()}`);
+          } catch (e) {}
+          setTest(data);
+          setAlreadyAttemptedScheduled(true);
+          setLoading(false);
+          return;
+        }
       }
 
       // Check schedule window if test is scheduled
@@ -394,42 +429,49 @@ const TestTaking = () => {
     };
   }, [phase]);
 
-  // Timer countdown
+  // Timer countdown (runs cleanly at 1000ms without resetting interval each tick)
   useEffect(() => {
-    if (phase === "test" && timeLeft > 0) {
-      timerRef.current = setInterval(() => {
-        setTimeLeft((prev) => {
-          // If scheduled assessment, auto-submit when the window deadline expires
-          if (test && test.test_type === "scheduled" && test.schedule_end) {
-            const endMs = new Date(test.schedule_end).getTime();
-            if (Date.now() >= endMs) {
-              clearInterval(timerRef.current);
-              toast.info("The scheduled test window has ended! Submitting your answers automatically...");
-              handleSubmitTest();
-              return 0;
-            }
-          }
+    if (phase !== "test") return;
 
-          if (prev <= 1) {
+    timerRef.current = setInterval(() => {
+      setTimeLeft((prev) => {
+        // If scheduled assessment, auto-submit when the window deadline expires
+        if (test && test.test_type === "scheduled" && test.schedule_end) {
+          const endMs = new Date(test.schedule_end).getTime();
+          if (Date.now() >= endMs) {
             clearInterval(timerRef.current);
-            handleAutoSubmit();
+            toast.info("The scheduled test window has ended! Submitting your answers automatically...");
+            handleSubmitTest();
             return 0;
           }
-          return prev - 1;
-        });
-      }, 1000);
-    }
+        }
+
+        if (prev <= 1) {
+          clearInterval(timerRef.current);
+          handleAutoSubmit();
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
 
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [phase, timeLeft, test]);
+  }, [phase, test]);
 
-  // Format seconds to MM:SS
+  // Format seconds in explicit reverse clocktime format: "19 min 59 sec" (or "1 hr 19 min 59 sec")
   const formatTime = (secs) => {
-    const mins = Math.floor(secs / 60);
-    const remSecs = secs % 60;
-    return `${mins.toString().padStart(2, "0")}:${remSecs.toString().padStart(2, "0")}`;
+    const safeSecs = Math.max(0, Math.floor(Number(secs) || 0));
+    const hrs = Math.floor(safeSecs / 3600);
+    const mins = Math.floor((safeSecs % 3600) / 60);
+    const remSecs = safeSecs % 60;
+    const minStr = mins.toString().padStart(2, "0");
+    const secStr = remSecs.toString().padStart(2, "0");
+    if (hrs > 0) {
+      return `${hrs} hr ${minStr} min ${secStr} sec`;
+    }
+    return `${minStr} min ${secStr} sec`;
   };
 
   // Anti-cheating handlers
@@ -470,16 +512,22 @@ const TestTaking = () => {
 
     if (typeof MediaRecorder !== "undefined") {
       try {
-        let mimeType = "video/webm";
-        if (MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus")) {
-          mimeType = "video/webm;codecs=vp8,opus";
-        } else if (MediaRecorder.isTypeSupported("video/webm")) {
-          mimeType = "video/webm";
-        } else if (MediaRecorder.isTypeSupported("video/mp4")) {
-          mimeType = "video/mp4";
+        const hasAudioTracks = cameraStream.getAudioTracks().length > 0;
+        const preferredTypes = hasAudioTracks
+          ? ["video/webm;codecs=vp8,opus", "video/webm;codecs=vp9,opus", "video/webm", "video/mp4"]
+          : ["video/webm;codecs=vp8", "video/webm", "video/mp4"];
+        let mimeType = "";
+        for (const candidate of preferredTypes) {
+          if (MediaRecorder.isTypeSupported(candidate)) {
+            mimeType = candidate;
+            break;
+          }
         }
+        recorderMimeTypeRef.current = mimeType || "video/webm";
 
-        const recorder = new MediaRecorder(cameraStream, { mimeType });
+        const recorder = mimeType
+          ? new MediaRecorder(cameraStream, { mimeType })
+          : new MediaRecorder(cameraStream);
         recorder.ondataavailable = (e) => {
           if (e.data && e.data.size > 0) {
             recordedChunksRef.current.push(e.data);
@@ -589,21 +637,103 @@ const TestTaking = () => {
     };
   }, [phase]);
 
-  // ── Camera: Request camera access ────────────────────────────────
-  const requestCamera = async () => {
-    setCameraPermission("requesting");
+  // ── Live Microphone Audio Meter during Camera & Audio Setup ────────
+  useEffect(() => {
+    if (phase !== "camera" || !cameraStream || cameraStream.getAudioTracks().length === 0) {
+      setAudioLevel(0);
+      return;
+    }
+
+    let AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+
+    let ctx = null;
+    let intervalId = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      ctx = new AudioCtx();
+      const source = ctx.createMediaStreamSource(cameraStream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      const buffer = new Uint8Array(analyser.frequencyBinCount);
+
+      intervalId = setInterval(() => {
+        analyser.getByteTimeDomainData(buffer);
+        let peak = 0;
+        for (let i = 0; i < buffer.length; i++) {
+          const deviation = Math.abs(buffer[i] - 128);
+          if (deviation > peak) peak = deviation;
+        }
+        setAudioLevel(Math.min(100, Math.round((peak / 64) * 100)));
+      }, 150);
+    } catch (e) {
+      setAudioLevel(0);
+    }
+
+    return () => {
+      if (intervalId) clearInterval(intervalId);
+      if (ctx) {
+        ctx.close().catch(() => {});
+      }
+      setAudioLevel(0);
+    };
+  }, [phase, cameraStream]);
+
+  // ── Camera & Microphone: Request browser permissions ──────────────────
+  const requestCamera = async (overrideAudioChoice = null) => {
+    const wantsAudio = overrideAudioChoice !== null ? overrideAudioChoice : recordWithAudio;
+    setCameraPermission("requesting");
+
+    // Cleanly stop any previous stream before requesting updated permissions
+    if (cameraStream) {
+      cameraStream.getTracks().forEach((t) => t.stop());
+      setCameraStream(null);
+    }
+
+    try {
+      const constraints = {
         video: { facingMode: "user", width: { ideal: 320 }, height: { ideal: 240 } },
-        audio: false
-      });
+        audio: wantsAudio ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true } : false
+      };
+      const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      const hasMic = stream.getAudioTracks().length > 0;
       setCameraStream(stream);
       setCameraPermission("granted");
-      toast.success("Camera access granted. You can now proceed.");
+      setAudioPermission(wantsAudio ? (hasMic ? "granted" : "denied") : "disabled");
+
+      if (wantsAudio && hasMic) {
+        toast.success("Camera & Microphone audio access granted!");
+      } else if (wantsAudio && !hasMic) {
+        toast.warn("Camera enabled, but no active microphone track was detected.");
+      } else {
+        toast.success("Camera access granted (Video Only mode).");
+      }
     } catch (err) {
-      console.warn("Camera permission denied:", err);
+      console.warn("Camera/Microphone permission error:", err);
+      // If mic hardware missing, try video-only fallback when audio was requested due to device missing
+      if (wantsAudio && (err?.name === "NotFoundError" || err?.name === "OverconstrainedError")) {
+        try {
+          const videoOnlyStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: "user", width: { ideal: 320 }, height: { ideal: 240 } },
+            audio: false
+          });
+          setCameraStream(videoOnlyStream);
+          setCameraPermission("granted");
+          setAudioPermission("denied");
+          setRecordWithAudio(false);
+          toast.warn("No microphone found on this device. Proceeding with Camera Video Only.");
+          return;
+        } catch (fallbackErr) {
+          console.warn("Fallback video-only failed:", fallbackErr);
+        }
+      }
       setCameraPermission("denied");
-      toast.error("Camera access denied. Camera proctoring is required to start the test.");
+      setAudioPermission(wantsAudio ? "denied" : "disabled");
+      toast.error(
+        wantsAudio
+          ? "Camera or Microphone permission denied. Please allow access in browser settings."
+          : "Camera access denied. Camera proctoring is required to start the test."
+      );
     }
   };
 
@@ -612,6 +742,14 @@ const TestTaking = () => {
     if (cameraPermission !== "granted") {
       toast.error("Please grant camera access before starting.");
       return;
+    }
+    if ((!timeLeft || timeLeft <= 0) && test) {
+      let initSecs = (test.duration_minutes || 15) * 60;
+      if (test.test_type === "scheduled" && test.schedule_end) {
+        const remWindow = Math.max(0, Math.floor((new Date(test.schedule_end).getTime() - Date.now()) / 1000));
+        initSecs = Math.min(initSecs, remWindow);
+      }
+      setTimeLeft(initSecs);
     }
     setShowCamWidget(true);
     setPhase("test");
@@ -740,21 +878,42 @@ const TestTaking = () => {
     setShowSubmitConfirm(false);
 
     try {
-      // 1. Stop recorder and assemble video blob
-      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
-        try {
-          mediaRecorderRef.current.stop();
-        } catch (e) {
-          console.warn("Error stopping recorder:", e);
-        }
+      // 1. Stop recorder and await final flush of video + audio chunks
+      const rec = mediaRecorderRef.current;
+      if (rec && rec.state !== "inactive") {
+        await new Promise((resolve) => {
+          let settled = false;
+          const finish = () => {
+            if (!settled) {
+              settled = true;
+              resolve();
+            }
+          };
+          const prevOnStop = rec.onstop;
+          rec.onstop = (ev) => {
+            if (typeof prevOnStop === "function") prevOnStop(ev);
+            finish();
+          };
+          try {
+            rec.requestData?.();
+            rec.stop();
+          } catch (e) {
+            console.warn("Error stopping recorder:", e);
+            finish();
+          }
+          setTimeout(finish, 1200);
+        });
       }
 
-      // 2. Save video recording to IndexedDB (accessible only by educators)
+      // 2. Save video + audio recording to IndexedDB (accessible only by educators)
       let recordingId = "";
       let part2Id = "";
+      const hasAudioTrack = Boolean(cameraStream?.getAudioTracks().some((t) => t.enabled));
       if (recordedChunksRef.current && recordedChunksRef.current.length > 0) {
         try {
-          const videoBlob = new Blob(recordedChunksRef.current, { type: "video/webm" });
+          const videoBlob = new Blob(recordedChunksRef.current, {
+            type: recorderMimeTypeRef.current || "video/webm"
+          });
           if (isResumedSessionRef.current && part1RecordingIdRef.current) {
             part2Id = `rec_${test._id}_${walletAddress ? walletAddress.slice(0, 8) : "stu"}_part2_${Date.now()}`;
             recordingId = part2Id;
@@ -762,6 +921,7 @@ const TestTaking = () => {
               test_id: test._id,
               test_title: test.title,
               student_wallet_id: walletAddress || "guest_student",
+              has_audio: hasAudioTrack,
               part: 2,
               part_label: "Part 2 (After Resumption / Final)",
               logs: proctorLogsRef.current || [],
@@ -774,8 +934,9 @@ const TestTaking = () => {
               test_id: test._id,
               test_title: test.title,
               student_wallet_id: walletAddress || "guest_student",
+              has_audio: hasAudioTrack,
               part: 1,
-              part_label: "Complete Proctoring Recording",
+              part_label: hasAudioTrack ? "Complete Proctoring Recording (Video + Audio)" : "Complete Proctoring Recording (Video)",
               logs: proctorLogsRef.current || [],
               violations_count: proctorLogsRef.current.length,
               duration_seconds: (test.duration_minutes || 15) * 60 - timeLeft
@@ -894,8 +1055,11 @@ const TestTaking = () => {
         } else {
           toast.success("Assessment submitted successfully! Proctor recording stored.");
         }
+      } else if (res.alreadyAttempted) {
+        toast.error(res.error || "You have already submitted this scheduled assessment.");
+        setAlreadyAttemptedScheduled(true);
       } else {
-        toast.error("Error submitting test. Please try again.");
+        toast.error(res.error || "Error submitting test. Please try again.");
       }
     } catch (err) {
       console.error("Submission failed:", err);
@@ -905,8 +1069,12 @@ const TestTaking = () => {
     }
   };
 
-  // Retake test (re-pulls random questions from bank)
+  // Retake test (only allowed for Normal assessments — Scheduled is strictly 1 attempt)
   const handleRetakeTest = async () => {
+    if (test?.test_type === "scheduled") {
+      toast.info("Scheduled assessments can only be attempted once.");
+      return;
+    }
     try {
       localStorage.removeItem("edusphere_active_paused_test");
       if (walletAddress) {
@@ -951,6 +1119,51 @@ const TestTaking = () => {
 
   if (!test) {
     return null;
+  }
+
+  if (alreadyAttemptedScheduled) {
+    return (
+      <div
+        className={`min-h-screen flex items-center justify-center p-6 ${
+          isDarkMode
+            ? "bg-gradient-to-br from-black via-gray-900 to-gray-800 text-white"
+            : "bg-transparent text-slate-900"
+        }`}
+      >
+        <div
+          className={`max-w-lg w-full rounded-3xl p-8 border text-center shadow-2xl ${
+            isDarkMode ? "bg-gray-900/90 border-amber-500/30" : "light-glass-card"
+          }`}
+        >
+          <div className="w-16 h-16 mx-auto mb-5 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+            <FiCheckCircle className="w-8 h-8" />
+          </div>
+          <h2 className="text-2xl font-black mb-2">Scheduled Assessment Already Completed</h2>
+          <p className={`text-sm mb-6 leading-relaxed ${isDarkMode ? "text-gray-300" : "text-slate-600"}`}>
+            You have already submitted <strong>{test.title}</strong>. Scheduled assessments allow strictly{" "}
+            <strong>1 attempt</strong> per student.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-3 justify-center">
+            <button
+              onClick={() => navigate("/my-test-marks")}
+              className="px-6 py-3 rounded-xl font-bold text-sm bg-gradient-to-r from-emerald-500 to-emerald-400 text-black hover:from-emerald-400 hover:to-emerald-300 transition-all shadow-lg"
+            >
+              View My Score
+            </button>
+            <button
+              onClick={() => navigate("/tests")}
+              className={`px-6 py-3 rounded-xl font-bold text-sm border transition-colors ${
+                isDarkMode
+                  ? "bg-gray-800 border-gray-700 text-white hover:bg-gray-700"
+                  : "bg-white border-slate-300 text-slate-800 hover:bg-slate-50"
+              }`}
+            >
+              Back to All Tests
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   // Answer count calculation (evaluated across all questions)
@@ -998,7 +1211,7 @@ const TestTaking = () => {
       onContextMenu={phase === "test" ? handleContextMenu : undefined}
       className={`min-h-screen ${isDarkMode
           ? "bg-gradient-to-br from-black via-gray-900 to-gray-800 text-gray-100"
-          : "bg-gradient-to-br from-amber-50 via-white to-yellow-50 text-gray-900"
+          : "bg-transparent text-slate-900"
         } ${phase === "test" ? "select-none" : ""} transition-colors duration-300`}
     >
       {/* Hidden canvas for brightness analysis */}
@@ -1012,7 +1225,7 @@ const TestTaking = () => {
           {/* Back button */}
           <button
             onClick={() => navigate("/tests")}
-            className="flex items-center gap-2 text-sm font-semibold text-amber-400 hover:text-amber-300 mb-8 transition-colors"
+            className={`flex items-center gap-2 text-sm font-semibold mb-8 transition-colors ${isDarkMode ? "text-amber-400 hover:text-amber-300" : "text-amber-700 hover:text-amber-800"}`}
           >
             <FiArrowLeft className="w-4 h-4" />
             <span>Back to All Assessments</span>
@@ -1021,20 +1234,22 @@ const TestTaking = () => {
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className={`rounded-3xl p-8 md:p-12 border shadow-2xl ${isDarkMode ? "bg-gray-900/90 border-amber-500/30" : "bg-white border-amber-300"
+            className={`rounded-3xl p-8 md:p-12 border shadow-2xl ${isDarkMode ? "bg-gray-900/90 border-amber-500/30" : "light-glass-card"
               }`}
           >
             {/* Header */}
-            <div className="flex flex-wrap items-center justify-between gap-4 mb-6 pb-6 border-b border-gray-700/40">
+            <div className={`flex flex-wrap items-center justify-between gap-4 mb-6 pb-6 border-b ${isDarkMode ? "border-gray-700/40" : "border-slate-200"}`}>
               <div>
-                <span className="text-xs px-3 py-1 rounded-full font-semibold uppercase tracking-wider bg-amber-500/20 text-amber-400 border border-amber-400/30">
+                <span className={`text-xs px-3 py-1 rounded-full font-semibold uppercase tracking-wider border ${
+                  isDarkMode ? "bg-amber-500/20 text-amber-400 border-amber-400/30" : "bg-amber-100/80 text-amber-800 border-amber-300"
+                }`}>
                   {test.difficulty || "Intermediate"} Assessment
                 </span>
                 <h1 className="text-3xl md:text-4xl font-black mt-2">{test.title}</h1>
               </div>
               <div className="text-right">
-                <span className="text-xs text-gray-400 block">Created by</span>
-                <span className="font-semibold text-amber-400">{test.author_name || "Faculty"}</span>
+                <span className={`text-xs block ${isDarkMode ? "text-gray-400" : "text-slate-500"}`}>Created by</span>
+                <span className={`font-semibold ${isDarkMode ? "text-amber-400" : "text-amber-700"}`}>{test.author_name || "Faculty"}</span>
               </div>
             </div>
 
@@ -1047,7 +1262,7 @@ const TestTaking = () => {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
               <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-center">
                 <FiClock className="w-6 h-6 text-amber-400 mx-auto mb-1" />
-                <span className="text-xs text-gray-400 block">Duration</span>
+                <span className="text-xs text-gray-400 block">Clock Time</span>
                 <span className="text-lg font-bold">{test.duration_minutes || 15} Minutes</span>
               </div>
               <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-center">
@@ -1062,8 +1277,10 @@ const TestTaking = () => {
               </div>
               <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-center">
                 <FiShield className="w-6 h-6 text-emerald-400 mx-auto mb-1" />
-                <span className="text-xs text-gray-400 block">Gas Fee</span>
-                <span className="text-lg font-bold text-emerald-400">Zero (Free)</span>
+                <span className="text-xs text-gray-400 block">Attempts Allowed</span>
+                <span className="text-lg font-bold text-emerald-400">
+                  {test.test_type === "scheduled" ? "1 Attempt Only" : "Unlimited"}
+                </span>
               </div>
             </div>
 
@@ -1109,12 +1326,14 @@ const TestTaking = () => {
             </div>
 
             {/* Instructions list */}
-            <div className="rounded-2xl p-6 bg-black/20 border border-gray-700/40 mb-8 space-y-3">
-              <h3 className="font-bold text-base flex items-center gap-2 text-amber-400">
+            <div className={`rounded-2xl p-6 border mb-8 space-y-3 ${
+              isDarkMode ? "bg-black/20 border-gray-700/40" : "bg-slate-50/90 border-slate-200"
+            }`}>
+              <h3 className={`font-bold text-base flex items-center gap-2 ${isDarkMode ? "text-amber-400" : "text-amber-700"}`}>
                 <FiAlertTriangle className="w-5 h-5" />
                 <span>Test Instructions & Academic Integrity Rules</span>
               </h3>
-              <ul className="text-sm space-y-2 text-gray-300 list-disc list-inside">
+              <ul className={`text-sm space-y-2 list-disc list-inside ${isDarkMode ? "text-gray-300" : "text-slate-700"}`}>
                 <li>
                   <strong>Multiple Choice Only:</strong> Each question has 4 options with exactly 1 correct solution.
                 </li>
@@ -1123,15 +1342,14 @@ const TestTaking = () => {
                   question bank for each attempt.
                 </li>
                 <li>
-                  <strong className="text-red-400">Strict Anti-Copy Protection:</strong> Copying question text, pasting,
+                  <strong className={isDarkMode ? "text-red-400" : "text-red-600"}>Strict Anti-Copy Protection:</strong> Copying question text, pasting,
                   and right-clicking are strictly disabled.
                 </li>
                 <li>
-                  <strong className="text-red-400">⚠️ Screen-Switch Auto-Submit Rule:</strong> Changing screens, switching browser tabs, or minimizing the window <strong>more than 3 times</strong> will trigger an <strong>immediate automatic submission</strong> of your test.
+                  <strong className={isDarkMode ? "text-red-400" : "text-red-600"}>⚠️ Screen-Switch Auto-Submit Rule:</strong> Changing screens, switching browser tabs, or minimizing the window <strong>more than 3 times</strong> will trigger an <strong>immediate automatic submission</strong> of your test.
                 </li>
                 <li>
-                  <strong className="text-cyan-400">📷 Camera Proctoring:</strong> You will be asked to enable your
-                  camera before starting. The system checks room brightness in real-time.
+                  <strong className={isDarkMode ? "text-cyan-400" : "text-cyan-700"}>📷🎙️ Camera &amp; Audio Proctoring:</strong> You will be asked to grant Camera and Microphone Audio permissions before starting so your session is proctored properly.
                 </li>
                 <li>
                   <strong>Timer Auto-Submission:</strong> When the countdown reaches 00:00, your test will automatically
@@ -1172,14 +1390,72 @@ const TestTaking = () => {
               }`}
           >
             {/* Header */}
-            <div className="text-center mb-8">
+            <div className="text-center mb-6">
               <div className="w-16 h-16 rounded-2xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center mx-auto mb-4 text-amber-400">
                 <FiCamera className="w-8 h-8" />
               </div>
-              <h2 className="text-2xl md:text-3xl font-black mb-2">Camera Proctoring Required</h2>
+              <h2 className="text-2xl md:text-3xl font-black mb-2">Camera &amp; Audio Proctoring Setup</h2>
               <p className={`text-sm leading-relaxed ${isDarkMode ? "text-gray-400" : "text-gray-600"}`}>
-                To maintain academic integrity, you must enable your camera before starting. The proctoring system monitors:
+                Choose your recording audio option below and grant browser permissions before starting the assessment.
               </p>
+            </div>
+
+            {/* Recording Mode Option: With Audio vs Video Only (Asked BEFORE granting permission) */}
+            <div className={`rounded-2xl p-4 border mb-5 ${isDarkMode ? "bg-gray-800/80 border-amber-500/30" : "bg-amber-50/80 border-amber-200"}`}>
+              <div className="flex items-center justify-between gap-3 mb-2.5">
+                <span className={`text-xs font-bold uppercase tracking-wider ${isDarkMode ? "text-amber-300" : "text-amber-800"}`}>
+                  Proctor Recording Audio Option
+                </span>
+                <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                  recordWithAudio
+                    ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
+                    : "bg-gray-700/40 text-gray-400 border border-gray-600"
+                }`}>
+                  {recordWithAudio ? "🎙️ Video + Audio" : "📹 Video Only"}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRecordWithAudio(true);
+                    if (cameraPermission === "granted" && audioPermission !== "granted") {
+                      requestCamera(true);
+                    }
+                  }}
+                  className={`p-3 rounded-xl border text-left text-xs transition-all flex items-center gap-2.5 ${
+                    recordWithAudio
+                      ? "bg-amber-500/20 border-amber-400 text-amber-300 font-bold shadow-sm"
+                      : isDarkMode ? "bg-gray-900/60 border-gray-700 text-gray-400 hover:border-gray-600" : "bg-white border-slate-200 text-slate-600"
+                  }`}
+                >
+                  <FiMic className="w-4 h-4 shrink-0 text-emerald-400" />
+                  <div>
+                    <div>Record with Audio (Mic + Cam)</div>
+                    <div className="text-[10px] opacity-75 font-normal">Asks camera &amp; microphone permission</div>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRecordWithAudio(false);
+                    if (cameraPermission === "granted" && audioPermission === "granted") {
+                      requestCamera(false);
+                    }
+                  }}
+                  className={`p-3 rounded-xl border text-left text-xs transition-all flex items-center gap-2.5 ${
+                    !recordWithAudio
+                      ? "bg-amber-500/20 border-amber-400 text-amber-300 font-bold shadow-sm"
+                      : isDarkMode ? "bg-gray-900/60 border-gray-700 text-gray-400 hover:border-gray-600" : "bg-white border-slate-200 text-slate-600"
+                  }`}
+                >
+                  <FiMicOff className="w-4 h-4 shrink-0 text-gray-400" />
+                  <div>
+                    <div>Record Video Only</div>
+                    <div className="text-[10px] opacity-75 font-normal">Asks camera permission only</div>
+                  </div>
+                </button>
+              </div>
             </div>
 
             {/* What is monitored */}
@@ -1190,8 +1466,8 @@ const TestTaking = () => {
                 <span><strong>Room Brightness:</strong> Ensure you are in a well-lit area. Low-light environments trigger a red warning dot.</span>
               </div>
               <div className="flex items-start gap-3">
-                <FiMonitor className="text-purple-400 w-4 h-4 mt-0.5 shrink-0" />
-                <span><strong>External Device Detection:</strong> Multiple screens or additional cameras are flagged automatically.</span>
+                <FiMic className="text-emerald-400 w-4 h-4 mt-0.5 shrink-0" />
+                <span><strong>Audio Proctoring:</strong> When &ldquo;Record with Audio&rdquo; is selected, both your voice/room audio and video are recorded for educator review.</span>
               </div>
               <div className="flex items-start gap-3">
                 <FiVideo className="text-cyan-400 w-4 h-4 mt-0.5 shrink-0" />
@@ -1227,14 +1503,26 @@ const TestTaking = () => {
                       {brightness < 65 ? "Low Light" : brightness < 100 ? "Adequate" : "Optimal"}
                     </span>
                   </div>
-                  {/* Brightness status bottom */}
-                  <div className="absolute bottom-3 left-3 right-3 flex gap-2 justify-center">
+                  {/* Brightness & Microphone Audio status bottom */}
+                  <div className="absolute bottom-3 left-3 right-3 flex flex-wrap gap-2 justify-center">
                     <span className={`px-3.5 py-1.5 rounded-full text-xs font-bold shadow-lg ${brightness < 65
                         ? "bg-red-500 text-white animate-pulse"
                         : "bg-emerald-500 text-black"
                       }`}>
                       {brightness < 65 ? "⚠️ Low Brightness (Too Dark)" : "☀️ Proper Brightness Area"} • {Math.round((brightness / 255) * 100)}%
                     </span>
+                    {audioPermission === "granted" && (
+                      <span className="px-3.5 py-1.5 rounded-full text-xs font-bold shadow-lg bg-cyan-500 text-black flex items-center gap-1.5">
+                        <FiMic className="w-3.5 h-3.5" />
+                        <span>Mic Active</span>
+                        <span className="inline-block w-10 h-1.5 rounded-full bg-black/25 overflow-hidden">
+                          <span
+                            className="block h-full bg-black transition-all duration-100"
+                            style={{ width: `${Math.max(12, audioLevel)}%` }}
+                          />
+                        </span>
+                      </span>
+                    )}
                   </div>
                 </>
               ) : cameraPermission === "denied" ? (
@@ -1264,12 +1552,18 @@ const TestTaking = () => {
                 <motion.button
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
-                  onClick={requestCamera}
+                  onClick={() => requestCamera()}
                   disabled={cameraPermission === "requesting"}
                   className="w-full py-4 rounded-2xl font-black text-sm bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-black shadow-xl shadow-amber-400/25 flex items-center justify-center gap-2 transition-all disabled:opacity-70 disabled:cursor-not-allowed"
                 >
                   <FiCamera className="w-5 h-5" />
-                  <span>{cameraPermission === "requesting" ? "Requesting Access…" : "Enable Camera & Start Proctoring"}</span>
+                  <span>
+                    {cameraPermission === "requesting"
+                      ? "Requesting Permissions…"
+                      : recordWithAudio
+                      ? "Allow Camera & Microphone Permission →"
+                      : "Allow Camera Permission →"}
+                  </span>
                 </motion.button>
               ) : (
                 <motion.button
@@ -1309,23 +1603,40 @@ const TestTaking = () => {
       {phase === "test" && (
         <div className="min-h-screen flex flex-col">
           {/* Top Bar */}
-          <header className="sticky top-0 z-30 px-6 py-4 border-b border-amber-500/20 backdrop-blur-md bg-opacity-90 flex flex-wrap items-center justify-between gap-4">
+          <header
+            className={`sticky top-0 z-30 px-6 py-4 border-b backdrop-blur-md flex flex-wrap items-center justify-between gap-4 shadow-sm ${
+              isDarkMode
+                ? "bg-gray-900/95 border-amber-500/20 text-white"
+                : "bg-white/95 border-amber-200/80 text-slate-900"
+            }`}
+          >
             <div className="flex items-center gap-4">
-              <span className="font-extrabold text-xl text-amber-400 tracking-tight">Edusphere Exam</span>
-              <span className="hidden sm:inline text-xs px-2.5 py-1 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
+              <span className="font-extrabold text-xl text-amber-500 tracking-tight">Edusphere Exam</span>
+              <span
+                className={`hidden sm:inline text-xs px-2.5 py-1 rounded-md border font-medium ${
+                  isDarkMode
+                    ? "bg-amber-500/20 text-amber-300 border-amber-500/30"
+                    : "bg-amber-50 text-amber-800 border-amber-200"
+                }`}
+              >
                 {test.title}
               </span>
             </div>
 
-            {/* Center: Timer & Screen Switch Monitor */}
-            <div className="flex items-center gap-3">
+            {/* Center: Reverse Clocktime Countdown & Screen Switch Monitor */}
+            <div className="flex flex-wrap items-center gap-3">
               <div
-                className={`flex items-center gap-2 px-4 py-2 rounded-full font-mono text-base font-bold border transition-all ${isTimeCritical
-                    ? "bg-red-500/20 text-red-400 border-red-500 animate-pulse shadow-lg shadow-red-500/20"
-                    : "bg-amber-500/15 text-amber-400 border-amber-400/40"
-                  }`}
+                className={`flex items-center gap-2 px-4 py-2 rounded-full font-mono text-sm sm:text-base font-extrabold border transition-all tabular-nums ${
+                  isTimeCritical
+                    ? "bg-red-500/20 text-red-500 border-red-500 animate-pulse shadow-lg shadow-red-500/20"
+                    : isDarkMode
+                    ? "bg-amber-500/20 text-amber-300 border-amber-400/50 shadow-md shadow-amber-500/10"
+                    : "bg-amber-100 text-amber-900 border-amber-400 shadow-sm"
+                }`}
+                title={`Total Test Clocktime: ${test.duration_minutes || 15} Minutes`}
               >
-                <FiClock className="w-4 h-4" />
+                <FiClock className="w-4 h-4 shrink-0" />
+                <span className="text-[11px] uppercase tracking-wider font-sans opacity-85">Clocktime:</span>
                 <span>{formatTime(timeLeft)}</span>
               </div>
 
@@ -1399,7 +1710,7 @@ const TestTaking = () => {
                   {/* Recording Indicator */}
                   <div className="flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-black/70 backdrop-blur-sm border border-red-500/40 text-[9px] font-bold text-red-300">
                     <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping" />
-                    <span>REC</span>
+                    <span>{audioPermission === "granted" ? "REC + MIC" : "REC"}</span>
                   </div>
                 </div>
 
@@ -1436,22 +1747,28 @@ const TestTaking = () => {
               <div
                 className={`p-6 sm:p-8 rounded-3xl border shadow-2xl mb-6 ${isDarkMode
                     ? "bg-gray-900/90 border-amber-500/20 text-white"
-                    : "bg-white border-amber-300 text-gray-900"
+                    : "light-glass-card text-slate-900"
                   }`}
               >
                 {/* Question meta bar */}
-                <div className="flex items-center justify-between mb-6 pb-4 border-b border-gray-800">
+                <div className={`flex items-center justify-between mb-6 pb-4 border-b ${isDarkMode ? "border-gray-800" : "border-slate-200"}`}>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-sm font-extrabold px-3.5 py-1.5 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-400/40 shadow-sm">
+                    <span className={`text-sm font-extrabold px-3.5 py-1.5 rounded-xl border shadow-sm ${
+                      isDarkMode ? "bg-amber-500/20 text-amber-400 border-amber-400/40" : "bg-amber-100/90 text-amber-800 border-amber-300"
+                    }`}>
                       Question {currentIndex + 1} of {totalQuestions}
                     </span>
                     {isCurrentFlagged && (
-                      <span className="text-xs px-2.5 py-1 rounded-lg bg-purple-500/20 text-purple-400 border border-purple-500/30 font-semibold flex items-center gap-1">
+                      <span className={`text-xs px-2.5 py-1 rounded-lg border font-semibold flex items-center gap-1 ${
+                        isDarkMode ? "bg-purple-500/20 text-purple-400 border-purple-500/30" : "bg-purple-50 text-purple-700 border-purple-200"
+                      }`}>
                         <FiFlag className="w-3.5 h-3.5" /> Flagged for Review
                       </span>
                     )}
                     {currentSelectedOption !== undefined && (
-                      <span className="text-xs px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-semibold flex items-center gap-1">
+                      <span className={`text-xs px-2.5 py-1 rounded-lg border font-semibold flex items-center gap-1 ${
+                        isDarkMode ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/30" : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                      }`}>
                         <FiCheckCircle className="w-3.5 h-3.5" /> Answered
                       </span>
                     )}
@@ -1460,8 +1777,10 @@ const TestTaking = () => {
                   <button
                     onClick={handleToggleFlag}
                     className={`text-xs font-semibold px-3 py-1.5 rounded-xl border transition-all flex items-center gap-1.5 ${isCurrentFlagged
-                        ? "bg-purple-500/20 text-purple-300 border-purple-500/40"
-                        : "bg-gray-800/60 hover:bg-gray-700 text-gray-300 border-gray-700 cursor-pointer"
+                        ? isDarkMode ? "bg-purple-500/20 text-purple-300 border-purple-500/40" : "bg-purple-100 text-purple-700 border-purple-300"
+                        : isDarkMode
+                          ? "bg-gray-800/60 hover:bg-gray-700 text-gray-300 border-gray-700 cursor-pointer"
+                          : "bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300 cursor-pointer"
                       }`}
                   >
                     <FiFlag className="w-3.5 h-3.5" />
@@ -1517,10 +1836,12 @@ const TestTaking = () => {
                           key={optIdx}
                           onClick={() => handleOptionSelect(optIdx)}
                           className={`p-4 sm:p-5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 cursor-pointer transition-all ${isSelected
-                              ? "bg-amber-500/20 border-amber-400 text-amber-300 shadow-lg shadow-amber-400/15 scale-[1.01]"
+                              ? isDarkMode
+                                ? "bg-amber-500/20 border-amber-400 text-amber-300 shadow-lg shadow-amber-400/15 scale-[1.01]"
+                                : "bg-amber-50 border-amber-500 text-amber-900 shadow-lg shadow-amber-500/15 scale-[1.01]"
                               : isDarkMode
                                 ? "bg-gray-800/40 border-gray-800 hover:border-gray-700 hover:bg-gray-800/80 text-gray-300"
-                                : "bg-white border-gray-200 hover:border-amber-300 hover:bg-amber-50/50 text-gray-800"
+                                : "bg-white border-slate-200 hover:border-amber-300 hover:bg-amber-50/40 text-slate-800"
                             }`}
                         >
                           <div className="flex items-center gap-4 flex-1">
@@ -1626,11 +1947,47 @@ const TestTaking = () => {
               </div>
             </div>
 
-            {/* Right 1 col: Question Palette & Overview */}
+            {/* Right 1 col: Clocktime Countdown & Question Palette */}
             <div
-              className={`rounded-2xl p-6 border h-fit ${isDarkMode ? "bg-gray-900/80 border-gray-800" : "bg-white border-amber-200"
-                }`}
+              className={`rounded-2xl p-6 border h-fit space-y-5 ${
+                isDarkMode ? "bg-gray-900/80 border-gray-800" : "bg-white border-amber-200 shadow-sm"
+              }`}
             >
+              {/* Reverse Clocktime Countdown Card */}
+              <div
+                className={`p-4 rounded-2xl border text-center ${
+                  isTimeCritical
+                    ? "bg-red-500/15 border-red-500/50 text-red-400"
+                    : isDarkMode
+                    ? "bg-amber-500/10 border-amber-400/30 text-amber-300"
+                    : "bg-amber-50 border-amber-300 text-amber-900"
+                }`}
+              >
+                <div className="flex items-center justify-center gap-1.5 text-[11px] font-bold uppercase tracking-wider opacity-85 mb-1">
+                  <FiClock className="w-3.5 h-3.5" />
+                  <span>Clocktime Remaining</span>
+                </div>
+                <div className="font-mono text-xl font-black tabular-nums tracking-tight">
+                  {formatTime(timeLeft)}
+                </div>
+                <div className="w-full h-1.5 rounded-full bg-black/20 mt-2.5 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-700 ${
+                      isTimeCritical ? "bg-red-500" : "bg-amber-400"
+                    }`}
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.max(0, Math.round((timeLeft / Math.max(1, (test.duration_minutes || 15) * 60)) * 100))
+                      )}%`
+                    }}
+                  />
+                </div>
+                <div className="text-[10px] opacity-75 mt-1.5">
+                  Allocated: {test.duration_minutes || 15} min • Auto-submits at 00 min 00 sec
+                </div>
+              </div>
+
               <h4 className="font-bold text-base mb-4 flex items-center justify-between">
                 <span>Question Palette</span>
                 <span className="text-xs text-amber-400 font-mono">
@@ -1720,7 +2077,7 @@ const TestTaking = () => {
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            className={`rounded-3xl p-8 md:p-12 border shadow-2xl mb-8 ${isDarkMode ? "bg-gray-900 border-amber-500/30" : "bg-white border-amber-300"
+            className={`rounded-3xl p-8 md:p-12 border shadow-2xl mb-8 ${isDarkMode ? "bg-gray-900 border-amber-500/30" : "light-glass-card"
               }`}
           >
             {/* Score Header */}
@@ -1769,15 +2126,17 @@ const TestTaking = () => {
               </div>
             </div>
 
-            {/* Actions: Retake or Browse More */}
+            {/* Actions: Retake (Normal Only) or Browse More */}
             <div className="flex flex-wrap gap-4 items-center justify-center mb-12">
-              <button
-                onClick={handleRetakeTest}
-                className="px-6 py-3 rounded-xl font-bold text-sm bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-black shadow-lg shadow-amber-400/20 flex items-center gap-2 transition-all"
-              >
-                <FiRefreshCw className="w-4 h-4" />
-                <span>Retake Test (New Random Questions)</span>
-              </button>
+              {test?.test_type !== "scheduled" && (
+                <button
+                  onClick={handleRetakeTest}
+                  className="px-6 py-3 rounded-xl font-bold text-sm bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-black shadow-lg shadow-amber-400/20 flex items-center gap-2 transition-all"
+                >
+                  <FiRefreshCw className="w-4 h-4" />
+                  <span>Retake Test (Unlimited Attempts)</span>
+                </button>
+              )}
               <button
                 onClick={() => navigate(isEducator ? "/educator-marks" : "/my-test-marks")}
                 className="px-6 py-3 rounded-xl font-bold text-sm bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white shadow-lg shadow-emerald-500/20 flex items-center gap-2 transition-all"

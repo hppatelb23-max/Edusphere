@@ -1437,17 +1437,17 @@ const CourseDetails = () => {
   return (
     <div
       className={`min-h-screen ${
-        isDarkMode ? "bg-gray-950 text-white" : "bg-white text-gray-900"
+        isDarkMode ? "bg-gray-950 text-white" : "bg-transparent text-slate-900"
       }`}
     >
       {/* ── Top Navigation Bar ────────────────────────────────────────── */}
-      <nav className="flex justify-between items-center px-4 sm:px-8 py-4 bg-transparent">
+      <nav className={`flex justify-between items-center px-4 sm:px-8 py-4 ${isDarkMode ? "bg-transparent" : "bg-white/80 backdrop-blur-xl border-b border-amber-200/60 shadow-sm sticky top-0 z-40"}`}>
         <Link to="/" className="flex items-center gap-2 group">
           <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 to-amber-300 flex items-center justify-center font-extrabold text-black shadow-lg shadow-amber-500/20 group-hover:scale-105 transition-transform">
             E
           </div>
-          <span className="text-xl font-extrabold tracking-tight">
-            Edu<span className="text-amber-400">sphere</span>
+          <span className={`text-xl font-extrabold tracking-tight ${isDarkMode ? "" : "text-slate-900"}`}>
+            Edu<span className={isDarkMode ? "text-amber-400" : "text-amber-600"}>sphere</span>
           </span>
         </Link>
 
@@ -1462,8 +1462,10 @@ const CourseDetails = () => {
             onClick={walletAddress ? copyToClipboard : connectWallet}
             className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow-md ${
               walletAddress
-                ? "bg-emerald-500/15 border border-emerald-500/40 text-emerald-400"
-                : "bg-amber-500 hover:bg-amber-400 text-black shadow-amber-500/20"
+                ? isDarkMode
+                  ? "bg-emerald-500/15 border border-emerald-500/40 text-emerald-400"
+                  : "bg-emerald-50 border border-emerald-200 text-emerald-700"
+                : "bg-amber-500 hover:bg-amber-400 text-black shadow-amber-500/20 light-btn-shimmer"
             }`}
           >
             {walletAddress ? (
@@ -1497,7 +1499,7 @@ const CourseDetails = () => {
       </nav>
 
       {/* ── Distinct Dividing Line Below Navbar ───────────────────────── */}
-      <div className="w-full border-b border-amber-500/30 shadow-sm" />
+      {isDarkMode && <div className="w-full border-b border-amber-500/30 shadow-sm" />}
 
       {/* ── Main 2-Column Course Studio & Viewer Layout ───────────────── */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
@@ -1505,7 +1507,7 @@ const CourseDetails = () => {
         <div className="flex items-center justify-between mb-6">
           <Link
             to={isEducator ? "/managecourses" : "/courses"}
-            className="inline-flex items-center gap-2 text-sm text-gray-400 hover:text-amber-400 transition-colors font-medium"
+            className={`inline-flex items-center gap-2 text-sm transition-colors font-semibold ${isDarkMode ? "text-gray-400 hover:text-amber-400" : "text-slate-600 hover:text-amber-600"}`}
           >
             <FiArrowLeft className="w-4 h-4" />
             <span>
@@ -1516,17 +1518,23 @@ const CourseDetails = () => {
           </Link>
 
           {isEducator ? (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-amber-500/20 text-amber-400 border border-amber-400/30">
+            <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider border ${
+              isDarkMode ? "bg-amber-500/20 text-amber-400 border-amber-400/30" : "bg-amber-50 text-amber-700 border-amber-200"
+            }`}>
               <FiUser className="w-3.5 h-3.5" />
               Educator Mode: All Access Unlocked
             </span>
           ) : isPurchased ? (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-400 border border-emerald-400/30">
+            <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider border ${
+              isDarkMode ? "bg-emerald-500/20 text-emerald-400 border-emerald-400/30" : "bg-emerald-50 text-emerald-700 border-emerald-200"
+            }`}>
               <FiCheckCircle className="w-3.5 h-3.5" />
               Enrolled & Unlocked
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-red-500/20 text-red-400 border border-red-400/30">
+            <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider border ${
+              isDarkMode ? "bg-red-500/20 text-red-400 border-red-400/30" : "bg-red-50 text-red-700 border-red-200"
+            }`}>
               <FiLock className="w-3.5 h-3.5" />
               Locked: Enrollment Required
             </span>
@@ -1539,9 +1547,9 @@ const CourseDetails = () => {
               LEFT COLUMN (Less Width: 4 cols)
               Course Thumbnail in box shape with border, Bold Title, Short Description
              ══════════════════════════════════════════════════════════════ */}
-          <div className="lg:col-span-4 flex flex-col border-b lg:border-b-0 lg:border-r border-gray-800 lg:pr-8 pb-8 lg:pb-0">
+          <div className={`lg:col-span-4 flex flex-col border-b lg:border-b-0 lg:border-r lg:pr-8 pb-8 lg:pb-0 ${isDarkMode ? "border-gray-800" : "border-slate-200"}`}>
             {/* Thumbnail in Box Shape with Border */}
-            <div className="w-full aspect-[4/3] rounded-2xl overflow-hidden border-2 border-amber-400/50 p-2 shadow-2xl bg-black/40 relative group">
+            <div className={`w-full aspect-[4/3] rounded-2xl overflow-hidden border-2 p-2 shadow-2xl relative group ${isDarkMode ? "border-amber-400/50 bg-black/40" : "border-amber-300 bg-white/95"}`}>
               <img
                 src={thumbnailUrl}
                 alt={course.title}
@@ -1558,31 +1566,35 @@ const CourseDetails = () => {
             </div>
 
             {/* Title in BOLD */}
-            <h1 className="text-2xl sm:text-3xl font-extrabold mt-5 mb-2 leading-tight tracking-tight text-white">
+            <h1 className={`text-2xl sm:text-3xl font-extrabold mt-5 mb-2 leading-tight tracking-tight ${isDarkMode ? "text-white" : "text-slate-900"}`}>
               {course.title}
             </h1>
 
             {/* Description in Normal Font */}
-            <p className="text-sm font-normal text-gray-300 leading-relaxed mb-5">
+            <p className={`text-sm font-normal leading-relaxed mb-5 ${isDarkMode ? "text-gray-300" : "text-slate-600"}`}>
               {course.description}
             </p>
 
             {/* Course Meta Info */}
-            <div className="space-y-3 pt-4 border-t border-gray-800 text-xs">
+            <div className={`space-y-3 pt-4 border-t text-xs ${isDarkMode ? "border-gray-800" : "border-slate-200"}`}>
               <div className="flex items-center justify-between">
-                <span className="text-gray-400 font-medium">Category:</span>
+                <span className={`font-medium ${isDarkMode ? "text-gray-400" : "text-slate-500"}`}>Category:</span>
                 <div className="flex gap-1.5 flex-wrap justify-end">
                   {Array.isArray(course.category) ? (
                     course.category.map((cat, idx) => (
                       <span
                         key={idx}
-                        className="px-2.5 py-0.5 rounded-full font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                        className={`px-2.5 py-0.5 rounded-full font-semibold border ${
+                          isDarkMode ? "bg-amber-500/15 text-amber-300 border-amber-500/30" : "bg-amber-50 text-amber-800 border-amber-200"
+                        }`}
                       >
                         {cat}
                       </span>
                     ))
                   ) : (
-                    <span className="px-2.5 py-0.5 rounded-full font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                    <span className={`px-2.5 py-0.5 rounded-full font-semibold border ${
+                      isDarkMode ? "bg-amber-500/15 text-amber-300 border-amber-500/30" : "bg-amber-50 text-amber-800 border-amber-200"
+                    }`}>
                       {course.category || "General"}
                     </span>
                   )}
@@ -1590,28 +1602,32 @@ const CourseDetails = () => {
               </div>
 
               <div className="flex items-center justify-between">
-                <span className="text-gray-400 font-medium">Educator:</span>
-                <span className="font-semibold text-amber-400">
+                <span className={`font-medium ${isDarkMode ? "text-gray-400" : "text-slate-500"}`}>Educator:</span>
+                <span className={`font-semibold ${isDarkMode ? "text-amber-400" : "text-amber-700"}`}>
                   {course.author_name || "Certified Faculty"}
                 </span>
               </div>
 
               <div className="flex items-center justify-between">
-                <span className="text-gray-400 font-medium">Total Lessons:</span>
-                <span className="font-bold text-white bg-gray-800 px-2 py-0.5 rounded">
+                <span className={`font-medium ${isDarkMode ? "text-gray-400" : "text-slate-500"}`}>Total Lessons:</span>
+                <span className={`font-bold px-2 py-0.5 rounded ${isDarkMode ? "text-white bg-gray-800" : "text-slate-800 bg-slate-100 border border-slate-200"}`}>
                   {videosList.length}{" "}
                   {videosList.length === 1 ? "Video" : "Videos"}
                 </span>
               </div>
 
               <div className="flex items-center justify-between">
-                <span className="text-gray-400 font-medium">Pricing:</span>
+                <span className={`font-medium ${isDarkMode ? "text-gray-400" : "text-slate-500"}`}>Pricing:</span>
                 <div className="flex items-center gap-2">
-                  <span className="px-2.5 py-1 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 font-black text-xs font-mono shadow-sm">
+                  <span className={`px-2.5 py-1 rounded-xl border font-black text-xs font-mono shadow-sm ${
+                    isDarkMode ? "bg-amber-500/20 border-amber-500/40 text-amber-300" : "bg-amber-50 border-amber-300 text-amber-800"
+                  }`}>
                     Ξ {exactAmountEth} ETH
                   </span>
                   <span className="text-gray-500 text-xs font-bold">or</span>
-                  <span className="px-2.5 py-1 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-black text-xs font-mono shadow-sm">
+                  <span className={`px-2.5 py-1 rounded-xl border font-black text-xs font-mono shadow-sm ${
+                    isDarkMode ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-300" : "bg-emerald-50 border-emerald-300 text-emerald-800"
+                  }`}>
                     ₹ {Number(exactAmountInr).toLocaleString("en-IN")} UPI
                   </span>
                 </div>
@@ -1620,9 +1636,11 @@ const CourseDetails = () => {
 
             {/* Buy Action Buttons (Available for Students & other Educators) */}
             {!isAuthor && (
-              <div className="mt-6 pt-4 border-t border-gray-800 space-y-3">
+              <div className={`mt-6 pt-4 border-t space-y-3 ${isDarkMode ? "border-gray-800" : "border-slate-200"}`}>
                 {isPurchased ? (
-                  <div className="w-full py-3.5 rounded-xl font-bold text-sm bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 flex items-center justify-center gap-2">
+                  <div className={`w-full py-3.5 rounded-xl font-bold text-sm border flex items-center justify-center gap-2 ${
+                    isDarkMode ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40" : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                  }`}>
                     <FiCheckCircle className="w-4 h-4" />
                     <span>Enrolled & Course Unlocked</span>
                   </div>
@@ -1630,9 +1648,9 @@ const CourseDetails = () => {
                   <div className="space-y-2">
                     {/* Student Rupee Balance Quick Indicator */}
                     {walletConnected && (
-                      <div className="flex items-center justify-between text-xs px-1 text-gray-400">
+                      <div className={`flex items-center justify-between text-xs px-1 ${isDarkMode ? "text-gray-400" : "text-slate-600"}`}>
                         <span>Your Rupee Balance:</span>
-                        <span className="font-extrabold text-emerald-400">₹{Number(demoUpiCash).toLocaleString("en-IN")} INR</span>
+                        <span className={`font-extrabold ${isDarkMode ? "text-emerald-400" : "text-emerald-700"}`}>₹{Number(demoUpiCash).toLocaleString("en-IN")} INR</span>
                       </div>
                     )}
 
@@ -2035,9 +2053,9 @@ const CourseDetails = () => {
             )}
 
             {/* Video Title & Description Section */}
-            <div className="mt-5 p-5 rounded-2xl bg-gray-900/60 border border-gray-800">
+            <div className={`mt-5 p-5 rounded-2xl border ${isDarkMode ? "bg-gray-900/60 border-gray-800" : "light-glass-card"}`}>
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-2">
-                <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+                <h2 className={`text-xl sm:text-2xl font-bold tracking-tight ${isDarkMode ? "text-white" : "text-slate-900"}`}>
                   {currentVideoTitle}
                 </h2>
 
@@ -2047,7 +2065,7 @@ const CourseDetails = () => {
                     {videosList.length > 0 && (
                       <button
                         onClick={handleDeleteCurrentVideo}
-                        className="px-3 py-1.5 rounded-lg text-xs font-bold bg-red-500/15 text-red-400 border border-red-500/30 hover:bg-red-500 hover:text-white transition-all flex items-center gap-1.5"
+                        className="px-3 py-1.5 rounded-lg text-xs font-bold bg-red-500/15 text-red-500 border border-red-500/30 hover:bg-red-500 hover:text-white transition-all flex items-center gap-1.5"
                         title="Delete this video lesson"
                       >
                         <FiTrash2 className="w-3.5 h-3.5" />
@@ -2066,18 +2084,18 @@ const CourseDetails = () => {
                 )}
               </div>
 
-              <p className="text-sm font-normal text-gray-300 leading-relaxed">
+              <p className={`text-sm font-normal leading-relaxed ${isDarkMode ? "text-gray-300" : "text-slate-600"}`}>
                 {currentVideoDescription}
               </p>
 
               {/* Multiple Videos Playlist Switcher */}
               {videosList.length > 1 && (
-                <div className="mt-6 pt-4 border-t border-gray-800">
+                <div className={`mt-6 pt-4 border-t ${isDarkMode ? "border-gray-800" : "border-slate-200"}`}>
                   <div className="flex items-center justify-between mb-3">
-                    <span className="text-xs font-bold uppercase tracking-wider text-amber-400">
+                    <span className={`text-xs font-bold uppercase tracking-wider ${isDarkMode ? "text-amber-400" : "text-amber-700"}`}>
                       Course Lessons & Playlist
                     </span>
-                    <span className="text-xs text-gray-400">
+                    <span className={`text-xs ${isDarkMode ? "text-gray-400" : "text-slate-500"}`}>
                       Playing {activeVideoIndex + 1} of {videosList.length}
                     </span>
                   </div>
@@ -2097,7 +2115,9 @@ const CourseDetails = () => {
                         className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
                           activeVideoIndex === idx
                             ? "bg-amber-500 text-black shadow-lg shadow-amber-500/25 scale-[1.02]"
-                            : "bg-gray-800/80 hover:bg-gray-700 text-gray-300 border border-gray-700"
+                            : isDarkMode
+                              ? "bg-gray-800/80 hover:bg-gray-700 text-gray-300 border border-gray-700"
+                              : "bg-slate-100 hover:bg-amber-50 text-slate-700 border border-slate-200"
                         }`}
                       >
                         {isUnlocked ? (
@@ -2589,7 +2609,7 @@ const CourseDetails = () => {
       </AnimatePresence>
 
       {/* ── Footer ─────────────────────────────────────────────────── */}
-      <footer className="text-center py-6 text-xs text-gray-400 mt-16 border-t border-gray-800">
+      <footer className={`text-center py-6 text-xs mt-16 border-t ${isDarkMode ? "text-gray-400 border-gray-800" : "text-slate-500 border-slate-200 bg-white/70 backdrop-blur-md"}`}>
         <p>&copy; 2026 Edusphere | Blockchain E-Learning Platform</p>
       </footer>
     </div>

@@ -136,38 +136,40 @@ const HowItWorks = () => {
   return (
     <div className={`min-h-screen ${isDarkMode ? 
       "bg-gradient-to-br from-gray-900 via-gray-900 to-black text-gray-100" : 
-      "bg-gradient-to-br from-amber-50 via-white to-yellow-50 text-gray-900"
+      "bg-transparent text-slate-900"
     } transition-colors duration-300`}>
       {/* Top Navbar */}
-      <nav className="flex justify-between items-center p-6 border-b border-amber-500/20 backdrop-blur-md sticky top-0 z-40 bg-opacity-80">
+      <nav className={`flex justify-between items-center p-6 border-b backdrop-blur-md sticky top-0 z-40 ${
+        isDarkMode ? "border-amber-500/20 bg-gray-900/80" : "border-amber-200/70 bg-white/80 shadow-sm"
+      }`}>
         <div className="flex items-center space-x-3 cursor-pointer" onClick={() => navigate("/")}>
           <img
             src="/images/Edusphere logo.png"
             alt="Logo"
             className="w-12 h-12 rounded-full shadow-lg border border-amber-400/40"
           />
-          <h1 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-amber-400 to-amber-200 bg-clip-text text-transparent">
+          <h1 className={`text-3xl font-extrabold tracking-tight ${isDarkMode ? "bg-gradient-to-r from-amber-400 to-amber-200 bg-clip-text text-transparent" : "light-gradient-text"}`}>
             Edusphere
           </h1>
         </div>
 
         <div className="flex items-center space-x-6">
           <div className="hidden md:flex space-x-8">
-            <Link to={isEducator ? "/educatorhome" : "/studenthome"} className="group relative text-lg font-medium hover:text-amber-400 transition-colors">
+            <Link to={isEducator ? "/educatorhome" : "/studenthome"} className={`group relative text-lg font-medium transition-colors ${isDarkMode ? "hover:text-amber-400" : "text-slate-700 hover:text-amber-600 font-semibold"}`}>
               Home
-              <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-amber-400 group-hover:w-full transition-all duration-300"></span>
+              <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-amber-500 group-hover:w-full transition-all duration-300"></span>
             </Link>
-            <Link to="/courses" className="group relative text-lg font-medium hover:text-amber-400 transition-colors">
+            <Link to="/courses" className={`group relative text-lg font-medium transition-colors ${isDarkMode ? "hover:text-amber-400" : "text-slate-700 hover:text-amber-600 font-semibold"}`}>
               Courses
-              <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-amber-400 group-hover:w-full transition-all duration-300"></span>
+              <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-amber-500 group-hover:w-full transition-all duration-300"></span>
             </Link>
-            <Link to="/tests" className="group relative text-lg font-medium hover:text-amber-400 transition-colors">
+            <Link to="/tests" className={`group relative text-lg font-medium transition-colors ${isDarkMode ? "hover:text-amber-400" : "text-slate-700 hover:text-amber-600 font-semibold"}`}>
               Tests
-              <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-amber-400 group-hover:w-full transition-all duration-300"></span>
+              <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-amber-500 group-hover:w-full transition-all duration-300"></span>
             </Link>
-            <Link to="/howitworks" className="group relative text-lg font-semibold text-amber-400">
+            <Link to="/howitworks" className={`group relative text-lg font-semibold ${isDarkMode ? "text-amber-400" : "text-amber-600"}`}>
               How It Works
-              <span className="absolute -bottom-1 left-0 w-full h-0.5 bg-amber-400"></span>
+              <span className="absolute -bottom-1 left-0 w-full h-0.5 bg-amber-500"></span>
             </Link>
           </div>
 
@@ -182,7 +184,11 @@ const HowItWorks = () => {
 
           <button
             onClick={() => navigate(-1)}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold border border-amber-400/40 bg-amber-500/10 text-amber-400 hover:bg-amber-500 hover:text-black transition-all"
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold border transition-all ${
+              isDarkMode
+                ? "border-amber-400/40 bg-amber-500/10 text-amber-400 hover:bg-amber-500 hover:text-black"
+                : "border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-500 hover:text-white"
+            }`}
           >
             <FiArrowLeft className="w-4 h-4" />
             <span>Back</span>
@@ -197,14 +203,16 @@ const HowItWorks = () => {
           transition={{ duration: 0.8 }}
           className="text-center mb-20"
         >
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold uppercase tracking-wider bg-amber-500/20 text-amber-400 border border-amber-400/30 mb-4">
+          <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold uppercase tracking-wider border mb-4 ${
+            isDarkMode ? "bg-amber-500/20 text-amber-400 border-amber-400/30" : "bg-amber-100/80 text-amber-800 border-amber-300"
+          }`}>
             <FiShield className="w-3.5 h-3.5" />
             Decentralized Education Architecture
           </div>
-          <h1 className="text-4xl md:text-5xl font-black bg-gradient-to-r from-amber-400 via-amber-300 to-amber-500 bg-clip-text text-transparent mb-4">
+          <h1 className={`text-4xl md:text-5xl font-black mb-4 ${isDarkMode ? "bg-gradient-to-r from-amber-400 via-amber-300 to-amber-500 bg-clip-text text-transparent" : "light-gradient-text"}`}>
             How Edusphere Works
           </h1>
-          <p className={`text-base md:text-lg max-w-2xl mx-auto ${isDarkMode ? "text-gray-300" : "text-gray-600"}`}>
+          <p className={`text-base md:text-lg max-w-2xl mx-auto ${isDarkMode ? "text-gray-300" : "text-slate-600"}`}>
             Empowering students and educators with Web3 ownership, zero-gas assessments, immutable certifications, and decentralized IPFS storage.
           </p>
         </motion.div>
@@ -288,14 +296,14 @@ const HowItWorks = () => {
               whileInView={{ opacity: 1, scale: 1 }}
               viewport={{ once: true }}
               className={`p-8 rounded-2xl border ${
-                isDarkMode ? "bg-gray-800/80 border-gray-700" : "bg-white border-amber-200"
-              } shadow-xl`}
+                isDarkMode ? "bg-gray-800/80 border-gray-700 shadow-xl" : "light-glass-card"
+              }`}
             >
-              <div className="inline-block p-4 mb-4 rounded-xl bg-amber-500/20 text-amber-500">
+              <div className="inline-block p-4 mb-4 rounded-xl bg-amber-500/15 text-amber-600">
                 {step.icon}
               </div>
               <h3 className="text-2xl font-bold mb-3">{step.title}</h3>
-              <p className="opacity-90 text-sm leading-relaxed">{step.content}</p>
+              <p className={`text-sm leading-relaxed ${isDarkMode ? "opacity-90" : "text-slate-600"}`}>{step.content}</p>
             </motion.div>
           ))}
         </div>
@@ -311,14 +319,16 @@ const HowItWorks = () => {
           className="mb-28"
         >
           <div className="text-center mb-16">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold uppercase tracking-wider bg-amber-500/20 text-amber-400 border border-amber-400/30 mb-4">
+            <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold uppercase tracking-wider border mb-4 ${
+              isDarkMode ? "bg-amber-500/20 text-amber-400 border-amber-400/30" : "bg-amber-100/80 text-amber-800 border-amber-300"
+            }`}>
               <FiAward className="w-3.5 h-3.5" />
               The Builders
             </div>
             <h2 className="text-4xl md:text-5xl font-black mb-4">
-              Meet Our <span className="bg-gradient-to-r from-amber-400 to-amber-200 bg-clip-text text-transparent">Core Team</span>
+              Meet Our <span className={isDarkMode ? "bg-gradient-to-r from-amber-400 to-amber-200 bg-clip-text text-transparent" : "light-gradient-text"}>Core Team</span>
             </h2>
-            <p className={`text-base md:text-lg max-w-2xl mx-auto ${isDarkMode ? "text-gray-400" : "text-gray-600"}`}>
+            <p className={`text-base md:text-lg max-w-2xl mx-auto ${isDarkMode ? "text-gray-400" : "text-slate-600"}`}>
               The engineers behind Edusphere developing the smart contracts, frontend assessment engines, and backend APIs.
             </p>
           </div>
@@ -335,7 +345,7 @@ const HowItWorks = () => {
                 className={`rounded-3xl p-6 border flex flex-col justify-between transition-all duration-300 ${
                   isDarkMode
                     ? "bg-gradient-to-b from-gray-800/90 to-gray-900/90 border-gray-700/80 hover:border-amber-400/60 shadow-xl hover:shadow-amber-500/10"
-                    : "bg-white border-amber-200 hover:border-amber-400 shadow-lg hover:shadow-xl hover:shadow-amber-400/15"
+                    : "light-glass-card"
                 }`}
               >
                 <div>
@@ -359,7 +369,7 @@ const HowItWorks = () => {
                   </h3>
 
                   {/* College & Branch */}
-                  <div className="text-center text-xs text-gray-400 mb-3">
+                  <div className={`text-center text-xs mb-3 ${isDarkMode ? "text-gray-400" : "text-slate-500 font-medium"}`}>
                     <span>{member.college}</span> • <span>{member.branch}</span>
                   </div>
 
@@ -374,19 +384,19 @@ const HowItWorks = () => {
                   </div>
 
                   {/* Description of work */}
-                  <p className={`text-xs text-center leading-relaxed mb-6 ${isDarkMode ? "text-gray-300" : "text-gray-600"}`}>
+                  <p className={`text-xs text-center leading-relaxed mb-6 ${isDarkMode ? "text-gray-300" : "text-slate-600"}`}>
                     {member.description}
                   </p>
                 </div>
 
                 {/* Social Links */}
-                <div className="pt-4 border-t border-gray-700/30 flex items-center justify-center gap-4">
+                <div className={`pt-4 border-t flex items-center justify-center gap-4 ${isDarkMode ? "border-gray-700/30" : "border-slate-200"}`}>
                   {member.github && (
                     <a
                       href={member.github}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="p-2 rounded-xl text-gray-400 hover:text-amber-400 hover:bg-amber-500/10 transition-all"
+                      className={`p-2 rounded-xl hover:text-amber-500 hover:bg-amber-500/10 transition-all ${isDarkMode ? "text-gray-400" : "text-slate-500"}`}
                       title="GitHub Profile"
                     >
                       <FiGithub className="w-4 h-4" />
@@ -397,7 +407,7 @@ const HowItWorks = () => {
                       href={member.linkedin}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="p-2 rounded-xl text-gray-400 hover:text-amber-400 hover:bg-amber-500/10 transition-all"
+                      className={`p-2 rounded-xl hover:text-amber-500 hover:bg-amber-500/10 transition-all ${isDarkMode ? "text-gray-400" : "text-slate-500"}`}
                       title="LinkedIn Profile"
                     >
                       <FiLinkedin className="w-4 h-4" />
@@ -418,18 +428,18 @@ const HowItWorks = () => {
           <h2 className="text-4xl font-bold mb-8">Why Choose Edusphere?</h2>
           <div className="grid md:grid-cols-2 gap-8">
             <div className={`p-8 rounded-2xl border ${
-              isDarkMode ? "bg-gray-800 border-gray-700" : "bg-amber-50 border-amber-200"
+              isDarkMode ? "bg-gray-800 border-gray-700" : "light-glass-card"
             }`}>
               <h3 className="text-2xl font-bold mb-4">True Ownership</h3>
-              <p className="text-sm leading-relaxed opacity-90">
+              <p className={`text-sm leading-relaxed ${isDarkMode ? "opacity-90" : "text-slate-600"}`}>
                 Your courses remain accessible even if removed from the platform, through blockchain-stored access rights.
               </p>
             </div>
             <div className={`p-8 rounded-2xl border ${
-              isDarkMode ? "bg-gray-800 border-gray-700" : "bg-amber-50 border-amber-200"
+              isDarkMode ? "bg-gray-800 border-gray-700" : "light-glass-card"
             }`}>
               <h3 className="text-2xl font-bold mb-4">Secure Verification</h3>
-              <p className="text-sm leading-relaxed opacity-90">
+              <p className={`text-sm leading-relaxed ${isDarkMode ? "opacity-90" : "text-slate-600"}`}>
                 Employers and recruiters can instantly verify student credentials and test scores through our blockchain explorer.
               </p>
             </div>
@@ -440,7 +450,7 @@ const HowItWorks = () => {
         <div className="text-center">
           <Link
             to="/tests"
-            className="inline-flex items-center gap-2 px-8 py-4 rounded-2xl font-bold text-base bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-black shadow-xl shadow-amber-400/25 transition-all"
+            className="inline-flex items-center gap-2 px-8 py-4 rounded-2xl font-bold text-base bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-black shadow-xl shadow-amber-400/25 transition-all light-btn-shimmer"
           >
             <FiBookOpen className="w-5 h-5" />
             <span>Explore Test Facility</span>

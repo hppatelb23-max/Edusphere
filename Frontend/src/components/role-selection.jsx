@@ -45,7 +45,7 @@ const RoleSelection = () => {
       className={`flex flex-col justify-center items-center min-h-screen px-4 relative overflow-hidden transition-colors duration-300 ${
         isDarkMode
           ? "bg-gradient-to-br from-gray-950 via-gray-900 to-black text-white"
-          : "bg-gradient-to-br from-amber-50 via-orange-50 to-amber-50 text-gray-900"
+          : "bg-transparent text-slate-900"
       }`}
     >
       {/* Animated Background Elements */}
@@ -73,11 +73,11 @@ const RoleSelection = () => {
           alt="Edusphere Logo"
           className="w-20 h-18 mb-4 drop-shadow-lg"
         />
-        <h1 className="text-5xl font-bold bg-gradient-to-r from-amber-500 to-orange-400 bg-clip-text text-transparent">
+        <h1 className={`text-5xl font-bold ${isDarkMode ? "bg-gradient-to-r from-amber-500 to-orange-400 bg-clip-text text-transparent" : "light-gradient-text font-black"}`}>
           Edusphere
         </h1>
        </motion.div>
-        <p className={`mt-2 text-lg text-center mb-8 ${isDarkMode ? "text-gray-300" : "text-gray-700"}`}>
+        <p className={`mt-2 text-lg text-center mb-8 z-10 ${isDarkMode ? "text-gray-300" : "text-slate-600 font-medium"}`}>
           Select your role to begin the transformative learning experience
         </p>
 
@@ -88,7 +88,7 @@ const RoleSelection = () => {
           className={`w-96 p-8 rounded-3xl shadow-2xl backdrop-blur-lg ${
             isDarkMode
               ? "bg-gray-900/90 border border-gray-700 text-white"
-              : "bg-white/90 border border-amber-200 text-gray-900"
+              : "light-glass-card text-slate-900"
           }`}
           variants={cardVariants}
           initial="hidden"
@@ -109,15 +109,19 @@ const RoleSelection = () => {
                 className="absolute bottom-4 left-4 text-3xl text-amber-400"
               />
             </div>
-            <h2 className={`text-2xl font-bold mb-3 ${isDarkMode ? "text-white" : "text-gray-900"}`}>
+            <h2 className={`text-2xl font-bold mb-3 ${isDarkMode ? "text-white" : "text-slate-900"}`}>
               Educator
             </h2>
-            <p className={`text-center mb-6 text-sm leading-relaxed ${isDarkMode ? "text-gray-300" : "text-gray-600"}`}>
+            <p className={`text-center mb-6 text-sm leading-relaxed ${isDarkMode ? "text-gray-300" : "text-slate-600"}`}>
               Empower learners with your expertise. Create, guide, and inspire in our
               decentralized educational ecosystem.
             </p>
             <motion.button
-              className="w-full py-3 rounded-xl font-semibold transition-all bg-gradient-to-r from-amber-500 to-orange-400 text-black hover:shadow-lg hover:shadow-amber-500/20"
+              className={`w-full py-3 rounded-xl font-semibold transition-all ${
+                isDarkMode
+                  ? "bg-gradient-to-r from-amber-500 to-orange-400 text-black hover:shadow-lg hover:shadow-amber-500/20"
+                  : "bg-gradient-to-r from-amber-500 via-orange-500 to-amber-500 text-white shadow-lg shadow-amber-500/25 light-btn-shimmer"
+              }`}
               whileTap={{ scale: 0.98 }}
               onClick={() => handleRoleSelection("educator")}
             >
@@ -131,7 +135,7 @@ const RoleSelection = () => {
           className={`w-96 p-8 rounded-3xl shadow-2xl backdrop-blur-lg ${
             isDarkMode
               ? "bg-gray-900/90 border border-gray-700 text-white"
-              : "bg-white/90 border border-amber-200 text-gray-900"
+              : "light-glass-card text-slate-900"
           }`}
           variants={cardVariants}
           initial="hidden"
@@ -152,15 +156,19 @@ const RoleSelection = () => {
                 className="absolute bottom-4 left-4 text-3xl text-amber-400"
               />
             </div>
-            <h2 className={`text-2xl font-bold mb-3 ${isDarkMode ? "text-white" : "text-gray-900"}`}>
+            <h2 className={`text-2xl font-bold mb-3 ${isDarkMode ? "text-white" : "text-slate-900"}`}>
               Student
             </h2>
-            <p className={`text-center mb-6 text-sm leading-relaxed ${isDarkMode ? "text-gray-300" : "text-gray-600"}`}>
+            <p className={`text-center mb-6 text-sm leading-relaxed ${isDarkMode ? "text-gray-300" : "text-slate-600"}`}>
               Embark on your learning journey. Access verified courses, build your
               decentralized portfolio, and grow with peers.
             </p>
             <motion.button
-              className="w-full py-3 rounded-xl font-semibold transition-all bg-gradient-to-r from-amber-500 to-orange-400 text-black hover:shadow-lg hover:shadow-amber-500/20"
+              className={`w-full py-3 rounded-xl font-semibold transition-all ${
+                isDarkMode
+                  ? "bg-gradient-to-r from-amber-500 to-orange-400 text-black hover:shadow-lg hover:shadow-amber-500/20"
+                  : "bg-gradient-to-r from-amber-500 via-orange-500 to-amber-500 text-white shadow-lg shadow-amber-500/25 light-btn-shimmer"
+              }`}
               whileTap={{ scale: 0.98 }}
               onClick={() => handleRoleSelection("student")}
             >

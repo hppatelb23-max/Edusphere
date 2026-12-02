@@ -8,7 +8,7 @@ import { useThemeStore } from '../store/themeStore';
 import axios from "axios";
 import { toast } from "react-toastify";
 import { API_BASE_URL, getCookie } from "../utils/api";
-import ThreeLineMenu, { downloadDepositReceipt } from "./ThreeLineMenu";
+import ThreeLineMenu, { downloadDepositReceipt, downloadCoinRedemptionReceipt } from "./ThreeLineMenu";
 
 const TransactionPage = () => {
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -198,8 +198,26 @@ const TransactionPage = () => {
           return 0;
         };
 
+        const isCoinRedemptionTxn = (txn) => {
+          if (!txn) return false;
+          const type = String(txn.type || txn.transaction_type || "").toLowerCase();
+          const pm = String(txn.payment_method || "").toLowerCase();
+          const addr = String(txn.transaction_address || "").toLowerCase();
+          const title = String(txn.course_title || txn.course_purchased || "").toLowerCase();
+          return (
+            type === "coin_redeem" ||
+            type === "redeem" ||
+            pm.includes("coin") ||
+            pm.includes("redeem") ||
+            addr.startsWith("redeem-") ||
+            title.includes("coin redemption")
+          );
+        };
+
         const mapTxn = (txn, defaultType = "purchase") => {
-          const isDeposit = txn.type === "deposit" ||
+          const isCoinRedeem = isCoinRedemptionTxn(txn);
+          const isDeposit = !isCoinRedeem && (
+            txn.type === "deposit" ||
             (!txn.courses_purchased && !txn.course_title) ||
             (!txn.courses_purchased && txn.payment_method && (
               txn.payment_method.toLowerCase().includes("upi") ||
@@ -215,14 +233,15 @@ const TransactionPage = () => {
             (txn.course_purchased && (
               txn.course_purchased.toLowerCase().includes("wallet top-up") ||
               txn.course_purchased.toLowerCase().includes("deposit")
-            ));
+            ))
+          );
 
           const amount =
             txn.amount !== undefined && txn.amount !== null
               ? Number(txn.amount)
               : Number(txn.courses_purchased?.course_price || 0);
 
-          const currency = txn.currency || "INR";
+          const currency = txn.currency || (isCoinRedeem ? "ETH" : "INR");
           const paymentMethod = txn.payment_method || (currency === "INR" ? "Indian Rupees (₹)" : "MetaMask (ETH)");
           
           const ts = getTimestamp(txn);
@@ -231,6 +250,42 @@ const TransactionPage = () => {
           const purchaseDate = dt.date;
           const purchaseTime = dt.time;
           const purchaseDateTime = dt.full;
+
+          if (isCoinRedeem) {
+            const invoiceNo = txn.invoice_no || `EDURED-${String(txn._id || Date.now()).slice(-6).toUpperCase()}`;
+            const coinsMatch = String(txn.payment_method || txn.course_title || "").match(/(\d+)\s*coins?/i);
+            const coinsRedeemed = Number(txn.coins_redeemed || (coinsMatch ? coinsMatch[1] : 0) || 0);
+            const resolvedStudentName =
+              txn.student_name ||
+              (txn.user_id && (txn.user_id.user_name || txn.user_id.locked_account_name || txn.user_id.name)) ||
+              (activeName || "Student");
+            return {
+              _id: txn._id,
+              student_name: resolvedStudentName,
+              student_wallet: txn.student_wallet || (txn.user_id && txn.user_id.metamask_wallet_id) || wallet || "",
+              course_purchased: txn.course_title || txn.course_purchased || `Coin Redemption (${coinsRedeemed} Coins → ${amount} ETH)`,
+              educator_name: txn.educator_name || "Edusphere Rewards Treasury",
+              amount: amount,
+              coins_redeemed: coinsRedeemed,
+              remaining_coins: txn.remaining_coins,
+              currency: "ETH",
+              payment_method: paymentMethod,
+              transaction_address: txn.transaction_address || invoiceNo,
+              blockchain_hash: txn.blockchain_hash || txn.transaction_address || "",
+              timestamp: ts,
+              purchase_date: purchaseDate,
+              purchase_time: purchaseTime,
+              purchase_date_time: purchaseDateTime,
+              formatted_date: purchaseDate,
+              formatted_time: purchaseTime,
+              status: txn.status || "SUCCESS",
+              invoice_no: invoiceNo,
+              type: "coin_redeem",
+              type_label: "Coin Redemption",
+              is_credit: true,
+              raw: txn
+            };
+          }
 
           if (isDeposit) {
             const invoiceNo = txn.invoice_no || `EDUDEP-${String(txn._id || Date.now()).slice(-6).toUpperCase()}`;
@@ -528,6 +583,22 @@ const TransactionPage = () => {
   // ─── OFFICIAL DOWNLOADABLE TAX INVOICE & REVENUE RECEIPT GENERATOR ─────────
   const downloadReceipt = (txn) => {
     if (!txn) return;
+    if (txn.type === "coin_redeem" || txn.raw?.transaction_type === "coin_redeem") {
+      downloadCoinRedemptionReceipt({
+        invoice_no: txn.invoice_no || `EDURED-${String(txn._id || Date.now()).slice(-6).toUpperCase()}`,
+        student_name: txn.student_name || localStorage.getItem("studentName") || localStorage.getItem("username") || "Student",
+        student_wallet: txn.student_wallet || walletAddress || localStorage.getItem("walletAddress") || "",
+        coins_redeemed: txn.coins_redeemed || txn.raw?.coins_redeemed || 0,
+        remaining_coins: txn.remaining_coins ?? txn.raw?.remaining_coins,
+        ethers_reward: Number(txn.amount) || 0,
+        amount: Number(txn.amount) || 0,
+        transaction_address: txn.transaction_address || `REDEEM-${Date.now()}`,
+        blockchain_hash: txn.blockchain_hash || txn.raw?.blockchain_hash || txn.transaction_address,
+        date: txn.purchase_date_time || txn.purchase_date || new Date().toLocaleString("en-IN")
+      });
+      return;
+    }
+
     const isDeposit = txn.type === "deposit" ||
       (txn.raw && (!txn.raw.courses_purchased && !txn.raw.course_title)) ||
       (txn.course_purchased && (txn.course_purchased.toLowerCase().includes("wallet top-up") || txn.course_purchased.toLowerCase().includes("deposit"))) ||
@@ -678,29 +749,29 @@ const TransactionPage = () => {
     <div
       className={`${isDarkMode
         ? "bg-gradient-to-r from-black to-gray-900 text-gold"
-        : "bg-gradient-to-br from-slate-50 via-white to-amber-50/20 text-slate-900"
+        : "bg-transparent text-slate-900"
         } transition-colors duration-300 min-h-[100vh] flex flex-col`}
     >
       {/* Navbar */}
-      <nav className={`flex justify-between items-center p-6 border-b ${isDarkMode ? "border-amber-500/20 bg-gray-900/60" : "border-slate-200/80 bg-white/85 backdrop-blur-md"} shadow-sm sticky top-0 z-40`}>
+      <nav className={`flex justify-between items-center p-6 border-b ${isDarkMode ? "border-amber-500/20 bg-gray-900/60" : "border-amber-200/60 bg-white/80 backdrop-blur-xl"} shadow-sm sticky top-0 z-40`}>
         <div className="flex items-center space-x-2">
           <img src="/images/Edusphere logo.png" alt="Logo" className="w-12 h-12 rounded-full shadow-lg" />
-          <h1 className="text-3xl sm:text-4xl font-extrabold bg-gradient-to-r from-amber-400 to-amber-200 bg-clip-text text-transparent">
+          <h1 className={`text-3xl sm:text-4xl font-extrabold ${isDarkMode ? "bg-gradient-to-r from-amber-400 to-amber-200 bg-clip-text text-transparent" : "light-gradient-text"}`}>
             Edusphere
           </h1>
         </div>
         <div className="flex items-center space-x-4 sm:space-x-8">
           <div className="hidden md:flex space-x-8">
-            <Link to={isEducator ? "/educatorhome" : "/studenthome"} className="group relative text-base font-medium hover:text-amber-500 transition-colors">
+            <Link to={isEducator ? "/educatorhome" : "/studenthome"} className={`group relative text-base font-medium transition-colors ${isDarkMode ? "hover:text-amber-500" : "text-slate-700 hover:text-amber-600 font-semibold"}`}>
               Home
               <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-amber-500 group-hover:w-full transition-all duration-300"></span>
             </Link>
-            <Link to="/courses" className="group relative text-base font-medium hover:text-amber-500 transition-colors">
+            <Link to="/courses" className={`group relative text-base font-medium transition-colors ${isDarkMode ? "hover:text-amber-500" : "text-slate-700 hover:text-amber-600 font-semibold"}`}>
               Courses
               <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-amber-500 group-hover:w-full transition-all duration-300"></span>
             </Link>
             {!isEducator && (
-              <Link to="/contest" className="group relative text-base font-medium hover:text-amber-500 transition-colors">
+              <Link to="/contest" className={`group relative text-base font-medium transition-colors ${isDarkMode ? "hover:text-amber-500" : "text-slate-700 hover:text-amber-600 font-semibold"}`}>
                 Contest
                 <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-amber-500 group-hover:w-full transition-all duration-300"></span>
               </Link>
@@ -712,8 +783,8 @@ const TransactionPage = () => {
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold ${walletConnected ?
-              'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40' :
-              'bg-amber-500 hover:bg-amber-600 text-white shadow-md'
+              (isDarkMode ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40' : 'bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-sm') :
+              'bg-amber-500 hover:bg-amber-600 text-white shadow-md light-btn-shimmer'
               } transition-colors`}
             onClick={walletConnected ? handleWalletClick : connectWallet}
           >
@@ -754,23 +825,29 @@ const TransactionPage = () => {
 
       {/* Transaction History Section */}
       <div className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8">
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-6">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-6"
+        >
           <div>
-            <h1 className="text-3xl sm:text-4xl font-extrabold bg-gradient-to-r from-amber-400 to-amber-200 bg-clip-text text-transparent">
+            <h1 className={`text-3xl sm:text-4xl font-extrabold ${isDarkMode ? "bg-gradient-to-r from-amber-400 to-amber-200 bg-clip-text text-transparent" : "light-gradient-text"}`}>
               {isEducator ? "Educator Financial Ledger" : "Transaction History"}
             </h1>
-            <p className="text-xs sm:text-sm text-gray-400 mt-1">
+            <p className={`text-xs sm:text-sm mt-1 ${isDarkMode ? "text-gray-400" : "text-slate-600"}`}>
               {isEducator
                 ? "Unified record of course sales from students, personal wallet top-ups, and course purchases with downloadable official receipts."
                 : "Complete verifiable ledger of your course enrollments and downloadable official tax invoices."}
             </p>
           </div>
           <div className="flex items-center gap-3">
-            <span className="px-3.5 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider bg-amber-500/20 text-amber-400 border border-amber-400/30">
+            <span className={`px-3.5 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider border ${
+              isDarkMode ? "bg-amber-500/20 text-amber-400 border-amber-400/30" : "bg-amber-100/90 text-amber-800 border-amber-300"
+            }`}>
               {finalRecords.length} Total Records
             </span>
           </div>
-        </div>
+        </motion.div>
 
         {loading ? (
           <div className="p-16 text-center text-gray-400 space-y-3">
@@ -797,7 +874,7 @@ const TransactionPage = () => {
           </div>
         ) : (
           <div className={`rounded-3xl overflow-hidden border shadow-xl ${
-            isDarkMode ? "bg-gray-900/80 border-gray-800" : "bg-white/95 border-slate-200/90 shadow-xl shadow-slate-100"
+            isDarkMode ? "bg-gray-900/80 border-gray-800" : "light-glass-card"
           }`}>
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
@@ -832,6 +909,12 @@ const TransactionPage = () => {
                         {txn.type === "sales" ? (
                           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 whitespace-nowrap">
                             💰 Student Course Sale
+                          </span>
+                        ) : txn.type === "coin_redeem" ? (
+                          <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap ${
+                            isDarkMode ? "bg-purple-500/20 text-purple-300 border border-purple-500/30" : "bg-purple-50 text-purple-700 border border-purple-200"
+                          }`}>
+                            🪙 Coin Redemption
                           </span>
                         ) : txn.type === "deposit" ? (
                           <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap ${
@@ -877,9 +960,16 @@ const TransactionPage = () => {
                       {/* Amount */}
                       <td className="p-4 sm:p-5 font-extrabold font-mono">
                         {txn.is_credit ? (
-                          <span className={isDarkMode ? "text-emerald-400" : "text-emerald-600 font-black"}>
-                            +{txn.currency === "INR" ? `₹${Number(txn.amount).toLocaleString("en-IN")}` : `${txn.amount} ETH`}
-                          </span>
+                          <div>
+                            <span className={isDarkMode ? "text-emerald-400" : "text-emerald-600 font-black"}>
+                              +{txn.currency === "INR" ? `₹${Number(txn.amount).toLocaleString("en-IN")}` : `${txn.amount} ETH`}
+                            </span>
+                            {txn.type === "coin_redeem" && txn.coins_redeemed > 0 && (
+                              <div className={`text-[11px] font-semibold mt-0.5 ${isDarkMode ? "text-amber-400" : "text-amber-700"}`}>
+                                -{txn.coins_redeemed} Coins
+                              </div>
+                            )}
+                          </div>
                         ) : (
                           <span className={isDarkMode ? "text-white" : "text-slate-900 font-black"}>
                             {txn.currency === "INR" ? `₹${Number(txn.amount).toLocaleString("en-IN")}` : `${txn.amount} ETH`}
@@ -915,7 +1005,15 @@ const TransactionPage = () => {
                           whileTap={{ scale: 0.95 }}
                           onClick={() => downloadReceipt(txn)}
                           className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-black font-extrabold text-xs shadow-md transition-all cursor-pointer whitespace-nowrap"
-                          title={txn.type === "sales" ? "Download Educator Revenue Voucher" : txn.type === "deposit" ? "Download Wallet Deposit Receipt" : "Download Official Purchase Receipt"}
+                          title={
+                            txn.type === "sales"
+                              ? "Download Educator Revenue Voucher"
+                              : txn.type === "coin_redeem"
+                              ? "Download Coin Redemption Receipt"
+                              : txn.type === "deposit"
+                              ? "Download Wallet Deposit Receipt"
+                              : "Download Official Purchase Receipt"
+                          }
                         >
                           <FiDownload className="w-3.5 h-3.5" />
                           <span>📥 Download Receipt</span>

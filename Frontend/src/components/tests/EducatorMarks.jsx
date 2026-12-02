@@ -21,7 +21,9 @@ import {
   FiAlertTriangle,
   FiClock,
   FiTrash2,
-  FiZoomIn
+  FiZoomIn,
+  FiMic,
+  FiVolume2
 } from "react-icons/fi";
 import { toast } from "react-toastify";
 import { useWallet } from "../../context/WalletProvider";
@@ -29,7 +31,9 @@ import { useThemeStore } from "../../store/themeStore";
 import ThreeLineMenu from "../ThreeLineMenu";
 import { useTheme } from "next-themes";
 import {
+  fetchAllTests,
   fetchEducatorSubmissions,
+  isTestOwnedByEducator,
   deleteStudentSubmission,
   deleteStudentRecordingOnly,
   clearAllStudentSubmissions
@@ -52,17 +56,35 @@ const EducatorMarks = () => {
   const userRole = localStorage.getItem("role") || "student";
   const isEducator = userRole === "educator";
 
+  const activeEduWallet = (
+    walletAddress ||
+    localStorage.getItem("educatorWallet") ||
+    localStorage.getItem("adminWallet") ||
+    localStorage.getItem("walletAddress") ||
+    ""
+  ).trim();
+  const activeEduName = (
+    localStorage.getItem("educatorName") ||
+    localStorage.getItem("name") ||
+    (isEducator ? localStorage.getItem("username") : "") ||
+    ""
+  ).trim();
+
   // Data states
   const [submissions, setSubmissions] = useState([]);
+  const [ownedTestTitles, setOwnedTestTitles] = useState([]);
+  const [unauthorizedTestNotice, setUnauthorizedTestNotice] = useState("");
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterTest, setFilterTest] = useState(testTitleParam || "All");
   const [filterStatus, setFilterStatus] = useState("All"); // All | Passed | Failed
   const [selectedSubmission, setSelectedSubmission] = useState(null); // for mistakes review modal
   const [zoomImage, setZoomImage] = useState(null); // { src, alt }
-  const [recordingModalSub, setRecordingModalSub] = useState(null); // for video recording playback
+  const [recordingModalSub, setRecordingModalSub] = useState(null); // for video + audio recording playback
   const [recordingBlobUrl, setRecordingBlobUrl] = useState(null);
+  const [recordingHasAudio, setRecordingHasAudio] = useState(null);
   const [recordingLoading, setRecordingLoading] = useState(false);
+  const playbackVideoRef = useRef(null);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef(null);
 
@@ -78,6 +100,7 @@ const EducatorMarks = () => {
     setRecordingModalSub({ ...sub, activeRecId: recId, activePartLabel: partLabel });
     setRecordingLoading(true);
     setRecordingBlobUrl(null);
+    setRecordingHasAudio(null);
 
     try {
       if (recId) {
@@ -85,6 +108,9 @@ const EducatorMarks = () => {
         if (record && record.blob) {
           const url = URL.createObjectURL(record.blob);
           setRecordingBlobUrl(url);
+          if (typeof record.has_audio === "boolean") {
+            setRecordingHasAudio(record.has_audio);
+          }
           setRecordingLoading(false);
           return;
         }
@@ -100,6 +126,7 @@ const EducatorMarks = () => {
       URL.revokeObjectURL(recordingBlobUrl);
     }
     setRecordingBlobUrl(null);
+    setRecordingHasAudio(null);
     setRecordingModalSub(null);
   };
 
@@ -115,7 +142,7 @@ const EducatorMarks = () => {
 
     const subId = sub.submission_id || sub._id;
     try {
-      await deleteStudentSubmission(subId, sub.recording_id);
+      await deleteStudentSubmission(subId, sub.recording_id, activeEduWallet, activeEduName);
       setSubmissions((prev) => prev.filter((s) => (s.submission_id || s._id) !== subId));
       if (selectedSubmission && (selectedSubmission.submission_id || selectedSubmission._id) === subId) {
         setSelectedSubmission(null);
@@ -143,7 +170,7 @@ const EducatorMarks = () => {
 
     const subId = sub.submission_id || sub._id;
     try {
-      await deleteStudentRecordingOnly(subId, sub.recording_id);
+      await deleteStudentRecordingOnly(subId, sub.recording_id, activeEduWallet, activeEduName);
       if (recordingBlobUrl) {
         URL.revokeObjectURL(recordingBlobUrl);
       }
@@ -171,7 +198,7 @@ const EducatorMarks = () => {
     if (!confirmed) return;
 
     try {
-      await clearAllStudentSubmissions(walletAddress);
+      await clearAllStudentSubmissions(activeEduWallet, activeEduName);
       setSubmissions([]);
       setSelectedSubmission(null);
       handleCloseRecording();
@@ -186,8 +213,30 @@ const EducatorMarks = () => {
     const loadSubmissions = async () => {
       setLoading(true);
       try {
-        const data = await fetchEducatorSubmissions(walletAddress);
-        setSubmissions(data || []);
+        const [data, allTests] = await Promise.all([
+          fetchEducatorSubmissions(activeEduWallet, activeEduName),
+          fetchAllTests()
+        ]);
+
+        const myTests = (allTests || []).filter((t) =>
+          isTestOwnedByEducator(t, activeEduWallet, activeEduName)
+        );
+        setOwnedTestTitles(myTests.map((t) => t.title).filter(Boolean));
+
+        let blockedMessage = "";
+        if (testIdParam || testTitleParam) {
+          const matchedAnyTest = (allTests || []).find(
+            (t) =>
+              (testIdParam && String(t._id) === String(testIdParam)) ||
+              (testTitleParam && String(t.title || "").trim().toLowerCase() === String(testTitleParam).trim().toLowerCase())
+          );
+          if (matchedAnyTest && !isTestOwnedByEducator(matchedAnyTest, activeEduWallet, activeEduName)) {
+            blockedMessage = `Access restricted: "${matchedAnyTest.title}" was created by another educator. You can only view student marks for tests you created.`;
+          }
+        }
+
+        setUnauthorizedTestNotice(blockedMessage);
+        setSubmissions(blockedMessage ? [] : (data || []));
       } catch (err) {
         console.error("Failed to load student submissions:", err);
       } finally {
@@ -195,7 +244,7 @@ const EducatorMarks = () => {
       }
     };
     loadSubmissions();
-  }, [walletAddress]);
+  }, [activeEduWallet, activeEduName, testIdParam, testTitleParam]);
 
   const toggleTheme = () => {
     setIsDarkMode(!isDarkMode);
@@ -230,7 +279,7 @@ const EducatorMarks = () => {
       const filteredIds = new Set(filteredSubmissions.map((s) => s.submission_id || s._id));
       for (const sub of filteredSubmissions) {
         const subId = sub.submission_id || sub._id;
-        await deleteStudentSubmission(subId, sub.recording_id);
+        await deleteStudentSubmission(subId, sub.recording_id, activeEduWallet, activeEduName);
       }
       setSubmissions((prev) => prev.filter((s) => !filteredIds.has(s.submission_id || s._id)));
       if (selectedSubmission && filteredIds.has(selectedSubmission.submission_id || selectedSubmission._id)) {
@@ -246,11 +295,11 @@ const EducatorMarks = () => {
     }
   };
 
-  // Filter calculations
+  // Filter calculations (strictly limited to tests created by this educator)
   const uniqueTestTitles = [
     "All",
     ...new Set([
-      ...(testTitleParam ? [testTitleParam] : []),
+      ...ownedTestTitles,
       ...submissions.map((s) => s.test_title).filter(Boolean)
     ])
   ];
@@ -342,39 +391,41 @@ const EducatorMarks = () => {
       className={`min-h-screen ${
         isDarkMode
           ? "bg-gradient-to-br from-black via-gray-900 to-gray-800 text-gray-100"
-          : "bg-gradient-to-br from-amber-50 via-white to-yellow-50 text-gray-900"
+          : "bg-transparent text-slate-900"
       } transition-colors duration-300`}
     >
       {/* Top Navbar */}
-      <nav className="flex justify-between items-center p-6 border-b border-amber-500/20 backdrop-blur-md sticky top-0 z-40 bg-opacity-80">
+      <nav className={`flex justify-between items-center p-6 border-b backdrop-blur-xl sticky top-0 z-40 ${
+        isDarkMode ? "border-amber-500/20 bg-opacity-80" : "border-amber-200/60 bg-white/80 shadow-sm"
+      }`}>
         <div className="flex items-center space-x-3 cursor-pointer" onClick={() => navigate("/")}>
           <img
             src="/images/Edusphere logo.png"
             alt="Logo"
             className="w-12 h-12 rounded-full shadow-lg border border-amber-400/40"
           />
-          <h1 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-amber-400 to-amber-200 bg-clip-text text-transparent">
+          <h1 className={`text-3xl font-extrabold tracking-tight ${isDarkMode ? "bg-gradient-to-r from-amber-400 to-amber-200 bg-clip-text text-transparent" : "light-gradient-text"}`}>
             Edusphere
           </h1>
         </div>
 
         <div className="flex items-center space-x-6">
           <div className="hidden md:flex space-x-8">
-            <Link to="/educatorhome" className="group relative text-lg font-medium hover:text-amber-400 transition-colors">
+            <Link to="/educatorhome" className={`group relative text-lg font-medium transition-colors ${isDarkMode ? "hover:text-amber-400" : "text-slate-700 hover:text-amber-600 font-semibold"}`}>
               Home
               <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-amber-400 group-hover:w-full transition-all duration-300"></span>
             </Link>
-            <Link to="/createcourses" className="group relative text-lg font-medium hover:text-amber-400 transition-colors">
+            <Link to="/createcourses" className={`group relative text-lg font-medium transition-colors ${isDarkMode ? "hover:text-amber-400" : "text-slate-700 hover:text-amber-600 font-semibold"}`}>
               Create Courses
               <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-amber-400 group-hover:w-full transition-all duration-300"></span>
             </Link>
-            <Link to="/create-test" className="group relative text-lg font-medium hover:text-amber-400 transition-colors">
+            <Link to="/create-test" className={`group relative text-lg font-medium transition-colors ${isDarkMode ? "hover:text-amber-400" : "text-slate-700 hover:text-amber-600 font-semibold"}`}>
               Create Test
               <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-amber-400 group-hover:w-full transition-all duration-300"></span>
             </Link>
-            <Link to="/educator-marks" className="group relative text-lg font-semibold text-emerald-400">
+            <Link to="/educator-marks" className={`group relative text-lg font-semibold ${isDarkMode ? "text-emerald-400" : "text-emerald-700"}`}>
               Student Marks
-              <span className="absolute -bottom-1 left-0 w-full h-0.5 bg-emerald-400"></span>
+              <span className="absolute -bottom-1 left-0 w-full h-0.5 bg-emerald-500"></span>
             </Link>
           </div>
 
@@ -384,8 +435,10 @@ const EducatorMarks = () => {
             whileTap={{ scale: 0.96 }}
             className={`flex items-center gap-2 px-4 py-2 rounded-full font-medium ${
               walletConnected
-                ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 shadow-sm"
-                : "bg-gradient-to-r from-amber-500 to-amber-600 text-white"
+                ? isDarkMode
+                  ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 shadow-sm"
+                  : "bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-sm"
+                : "bg-gradient-to-r from-amber-500 to-amber-600 text-white light-btn-shimmer"
             } transition-all`}
             onClick={walletConnected ? () => toast.info(`Connected: ${walletAddress}`) : () => connectWallet()}
           >
@@ -482,8 +535,31 @@ const EducatorMarks = () => {
               </p>
             </div>
 
+            {/* Unauthorized Test Marks Access Notice */}
+            {unauthorizedTestNotice && (
+              <div className="mb-6 p-5 rounded-2xl bg-red-500/10 border border-red-500/30 flex flex-wrap items-center justify-between gap-4 shadow-md">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-red-500/20 text-red-400 flex items-center justify-center shrink-0">
+                    <FiLock className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-red-400">Access Restricted</h3>
+                    <p className={`text-xs mt-0.5 ${isDarkMode ? "text-gray-300" : "text-slate-700"}`}>
+                      {unauthorizedTestNotice}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={handleClearTestFilter}
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-amber-400 hover:bg-amber-300 text-black transition-all shadow-sm active:scale-95"
+                >
+                  View My Tests&apos; Marks
+                </button>
+              </div>
+            )}
+
             {/* Active Test Filter Banner */}
-            {filterTest !== "All" && (
+            {!unauthorizedTestNotice && filterTest !== "All" && (
               <div className="mb-6 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-wrap items-center justify-between gap-3 shadow-md">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-amber-400 text-black flex items-center justify-center font-bold text-lg shadow-sm">
@@ -511,21 +587,21 @@ const EducatorMarks = () => {
 
             {/* Metrics Grid */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-              <div className="p-5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-center">
-                <span className="text-xs text-gray-400 block mb-1">Total Submissions</span>
-                <span className="text-3xl font-black text-amber-400">{totalAttempts}</span>
+              <div className={`p-5 rounded-2xl border text-center ${isDarkMode ? "bg-amber-500/10 border-amber-500/20" : "light-glass-card"}`}>
+                <span className={`text-xs block mb-1 ${isDarkMode ? "text-gray-400" : "text-slate-500 font-semibold"}`}>Total Submissions</span>
+                <span className={`text-3xl font-black ${isDarkMode ? "text-amber-400" : "text-amber-600"}`}>{totalAttempts}</span>
               </div>
-              <div className="p-5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-center">
-                <span className="text-xs text-gray-400 block mb-1">Pass Rate</span>
-                <span className="text-3xl font-black text-emerald-400">{passRate}%</span>
+              <div className={`p-5 rounded-2xl border text-center ${isDarkMode ? "bg-emerald-500/10 border-emerald-500/20" : "light-glass-card"}`}>
+                <span className={`text-xs block mb-1 ${isDarkMode ? "text-gray-400" : "text-slate-500 font-semibold"}`}>Pass Rate</span>
+                <span className={`text-3xl font-black ${isDarkMode ? "text-emerald-400" : "text-emerald-600"}`}>{passRate}%</span>
               </div>
-              <div className="p-5 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-center">
-                <span className="text-xs text-gray-400 block mb-1">Average Score</span>
-                <span className="text-3xl font-black text-blue-400">{avgScore}%</span>
+              <div className={`p-5 rounded-2xl border text-center ${isDarkMode ? "bg-blue-500/10 border-blue-500/20" : "light-glass-card"}`}>
+                <span className={`text-xs block mb-1 ${isDarkMode ? "text-gray-400" : "text-slate-500 font-semibold"}`}>Average Score</span>
+                <span className={`text-3xl font-black ${isDarkMode ? "text-blue-400" : "text-blue-600"}`}>{avgScore}%</span>
               </div>
-              <div className="p-5 rounded-2xl bg-purple-500/10 border border-purple-500/20 text-center">
-                <span className="text-xs text-gray-400 block mb-1">Passed Attempts</span>
-                <span className="text-3xl font-black text-purple-400">
+              <div className={`p-5 rounded-2xl border text-center ${isDarkMode ? "bg-purple-500/10 border-purple-500/20" : "light-glass-card"}`}>
+                <span className={`text-xs block mb-1 ${isDarkMode ? "text-gray-400" : "text-slate-500 font-semibold"}`}>Passed Attempts</span>
+                <span className={`text-3xl font-black ${isDarkMode ? "text-purple-400" : "text-purple-600"}`}>
                   {passedAttempts} / {totalAttempts}
                 </span>
               </div>
@@ -534,7 +610,7 @@ const EducatorMarks = () => {
             {/* Filters & Search Controls */}
             <div
               className={`p-4 rounded-2xl border mb-6 flex flex-col md:flex-row gap-4 items-center justify-between ${
-                isDarkMode ? "bg-gray-900 border-gray-800" : "bg-white border-amber-200"
+                isDarkMode ? "bg-gray-900 border-gray-800" : "light-glass-card"
               }`}
             >
               <div className="relative w-full md:w-80">
@@ -547,7 +623,7 @@ const EducatorMarks = () => {
                   className={`w-full pl-11 pr-4 py-2.5 rounded-xl text-xs border focus:outline-none transition-all ${
                     isDarkMode
                       ? "bg-gray-800 border-gray-700 text-white focus:border-amber-400"
-                      : "bg-white border-gray-300 text-gray-900 focus:border-amber-500"
+                      : "bg-white border-slate-300 text-slate-900 focus:border-amber-500"
                   }`}
                 />
               </div>
@@ -558,7 +634,7 @@ const EducatorMarks = () => {
                   value={filterTest}
                   onChange={(e) => handleTestFilterChange(e.target.value)}
                   className={`px-4 py-2.5 rounded-xl text-xs font-semibold border focus:outline-none ${
-                    isDarkMode ? "bg-gray-800 border-gray-700 text-white" : "bg-white border-gray-300 text-gray-900"
+                    isDarkMode ? "bg-gray-800 border-gray-700 text-white" : "bg-white border-slate-300 text-slate-900"
                   }`}
                 >
                   {uniqueTestTitles.map((t, idx) => (
@@ -569,7 +645,9 @@ const EducatorMarks = () => {
                 </select>
 
                 {/* Status filter */}
-                <div className="flex items-center gap-1.5 p-1 rounded-xl bg-gray-800/40 border border-gray-700">
+                <div className={`flex items-center gap-1.5 p-1 rounded-xl border ${
+                  isDarkMode ? "bg-gray-800/40 border-gray-700" : "bg-slate-100 border-slate-200"
+                }`}>
                   {["All", "Passed", "Failed"].map((st) => (
                     <button
                       key={st}
@@ -577,7 +655,7 @@ const EducatorMarks = () => {
                       className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
                         filterStatus === st
                           ? "bg-amber-400 text-black shadow-sm"
-                          : "text-gray-400 hover:text-white"
+                          : isDarkMode ? "text-gray-400 hover:text-white" : "text-slate-600 hover:text-slate-900"
                       }`}
                     >
                       {st}
@@ -589,7 +667,7 @@ const EducatorMarks = () => {
                 {filteredSubmissions.length > 0 && (
                   <button
                     onClick={filterTest !== "All" ? handleClearFilteredTestHistory : handleClearAllHistory}
-                    className="px-3.5 py-2.5 rounded-xl text-xs font-bold bg-red-500/15 border border-red-500/40 text-red-400 hover:bg-red-500 hover:text-white transition-all flex items-center gap-1.5 ml-auto"
+                    className="px-3.5 py-2.5 rounded-xl text-xs font-bold bg-red-500/15 border border-red-500/40 text-red-500 hover:bg-red-500 hover:text-white transition-all flex items-center gap-1.5 ml-auto"
                     title={
                       filterTest !== "All"
                         ? `Delete all student marks & recordings for "${filterTest}"`
@@ -609,7 +687,9 @@ const EducatorMarks = () => {
                 <div className="w-12 h-12 border-4 border-amber-400 border-t-transparent rounded-full animate-spin"></div>
               </div>
             ) : filteredSubmissions.length === 0 ? (
-              <div className="text-center py-20 rounded-3xl border border-gray-800 bg-gray-900/40">
+              <div className={`text-center py-20 rounded-3xl border ${
+                isDarkMode ? "border-gray-800 bg-gray-900/40" : "light-glass-card"
+              }`}>
                 <FiAward className="w-16 h-16 mx-auto text-gray-500 mb-3" />
                 <h3 className="text-xl font-bold mb-1">
                   {filterTest !== "All"
@@ -836,18 +916,31 @@ const EducatorMarks = () => {
                 </div>
               )}
 
-              {/* Video Player Section */}
-              <div className="mb-6 rounded-2xl overflow-hidden bg-black border border-gray-800 shadow-2xl relative min-h-[260px] flex items-center justify-center">
+              {/* Video + Audio Player Section */}
+              <div className="mb-4 rounded-2xl overflow-hidden bg-black border border-gray-800 shadow-2xl relative min-h-[260px] flex items-center justify-center">
                 {recordingLoading ? (
                   <div className="flex flex-col items-center gap-3 p-8 text-center">
                     <div className="w-10 h-10 border-4 border-purple-500 border-t-transparent rounded-full animate-spin"></div>
-                    <p className="text-sm font-semibold text-purple-400">Loading proctor video from secure storage...</p>
+                    <p className="text-sm font-semibold text-purple-400">Loading proctor video &amp; audio from secure storage...</p>
                   </div>
                 ) : recordingBlobUrl ? (
                   <video
+                    ref={playbackVideoRef}
                     controls
-                    autoPlay
+                    playsInline
+                    preload="metadata"
                     src={recordingBlobUrl}
+                    onLoadedMetadata={(e) => {
+                      const vid = e.currentTarget;
+                      vid.muted = false;
+                      vid.volume = 1;
+                      if (recordingHasAudio === null) {
+                        const detectedAudio =
+                          Boolean(vid.mozHasAudio) ||
+                          Boolean(vid.audioTracks && vid.audioTracks.length > 0);
+                        if (detectedAudio) setRecordingHasAudio(true);
+                      }
+                    }}
                     className="w-full max-h-[380px] object-contain rounded-2xl bg-black"
                   />
                 ) : (
@@ -862,6 +955,34 @@ const EducatorMarks = () => {
                   </div>
                 )}
               </div>
+
+              {recordingBlobUrl && (
+                <div className="mb-6 flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-purple-500/10 border border-purple-500/25 text-xs">
+                  <div className="flex items-center gap-2 font-semibold text-purple-300">
+                    <FiMic className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span>
+                      {recordingHasAudio === false
+                        ? "Video Only Recording (Microphone was disabled by candidate)"
+                        : "Video + Audio Stream Ready — Ensure your speaker volume is turned up"}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const vid = playbackVideoRef.current;
+                      if (vid) {
+                        vid.muted = false;
+                        vid.volume = 1;
+                        vid.play().catch(() => {});
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30 font-bold flex items-center gap-1.5 transition-colors"
+                  >
+                    <FiVolume2 className="w-3.5 h-3.5" />
+                    <span>Play with Audio</span>
+                  </button>
+                </div>
+              )}
 
               {/* Integrity Timeline / Red Dot Alerts Log */}
               <div className="mb-6 p-5 rounded-2xl bg-black/30 border border-gray-800">

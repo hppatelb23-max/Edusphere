@@ -412,11 +412,13 @@ const CreateCourse = () => {
       variants={containerVariants}
       className={`min-h-screen ${isDarkMode ?
         "bg-gray-900 text-gray-100" :
-        "bg-gradient-to-br from-amber-50 to-white text-gray-800"}`}
+        "bg-transparent text-slate-900"}`}
     >
       {/* Enhanced Navigation */}
       {/* Navbar Section */}
-      <nav className="flex justify-between items-center p-6">
+      <nav className={`flex justify-between items-center p-6 sticky top-0 z-40 ${
+        isDarkMode ? "" : "bg-white/80 backdrop-blur-xl border-b border-amber-200/60 shadow-sm"
+      }`}>
         <div className="flex items-center space-x-2">
           <img
             src="/images/Edusphere logo.png"
@@ -424,20 +426,20 @@ const CreateCourse = () => {
             className="w-12 h-12 rounded-full shadow-lg"
           />
 
-          <h1 className="text-4xl font-bold ">Edusphere</h1>
+          <h1 className={`text-4xl font-bold ${isDarkMode ? "" : "light-gradient-text font-extrabold"}`}>Edusphere</h1>
         </div>
         <div className="flex items-center space-x-8">
           <div className="flex space-x-8">
             <Link
               to="/educatorhome"
-              className="group relative text-lg font-medium hover:text-amber-500 transition-colors"
+              className={`group relative text-lg font-medium transition-colors ${isDarkMode ? "hover:text-amber-500" : "text-slate-700 hover:text-amber-600 font-semibold"}`}
             >
               Home
               <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-amber-500 group-hover:w-full transition-all duration-300"></span>
             </Link>
             <Link
               to="/createcourses"
-              className="group relative text-lg font-medium hover:text-amber-500 transition-colors"
+              className={`group relative text-lg font-medium transition-colors ${isDarkMode ? "hover:text-amber-500" : "text-slate-700 hover:text-amber-600 font-semibold"}`}
             >
               Create Courses
               <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-amber-500 group-hover:w-full transition-all duration-300"></span>
@@ -450,8 +452,8 @@ const CreateCourse = () => {
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             className={`flex items-center gap-2 px-4 py-2 rounded-full ${walletConnected ?
-              'bg-emerald-500/20 text-emerald-400' :
-              'bg-amber-500 hover:bg-amber-600 text-white'
+              (isDarkMode ? 'bg-emerald-500/20 text-emerald-400' : 'bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold shadow-sm') :
+              'bg-amber-500 hover:bg-amber-600 text-white light-btn-shimmer'
               } transition-colors`}
             onClick={walletConnected ? handleWalletClick : connectWallet}
           >
@@ -526,10 +528,12 @@ const CreateCourse = () => {
           {/* Course Creation Form */}
           <motion.form
             variants={formVariants}
-            className="bg-white dark:bg-gray-800 p-8 rounded-2xl shadow-xl border dark:border-gray-700"
+            className={`p-8 rounded-2xl shadow-xl border ${
+              isDarkMode ? "bg-gray-800 border-gray-700" : "light-glass-card"
+            }`}
             onSubmit={handleFormSubmit}
           >
-            <h2 className="text-3xl font-bold mb-8 bg-gradient-to-r from-amber-400 to-orange-500 bg-clip-text text-transparent">
+            <h2 className={`text-3xl font-bold mb-8 ${isDarkMode ? "bg-gradient-to-r from-amber-400 to-orange-500 bg-clip-text text-transparent" : "light-gradient-text font-extrabold"}`}>
               Create New Course
             </h2>
 
@@ -538,7 +542,7 @@ const CreateCourse = () => {
         
 
               <div className="relative">
-                <label className="block text-sm font-medium mb-2">
+                <label className="block text-sm font-semibold mb-2">
                   Title
                 </label>
                 <div className="relative">
@@ -548,14 +552,16 @@ const CreateCourse = () => {
                     name="title"
                     value={formData.title}
                     onChange={handleInputChange}
-                    className="w-full pl-0 pr-4 py-3 bg-transparent border dark:border-gray-700 rounded-lg focus:ring-2 focus:ring-amber-400 outline-none transition-all"
+                    className={`w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-amber-400 outline-none transition-all ${
+                      isDarkMode ? "bg-transparent border-gray-700" : "bg-white/90 border-slate-300 text-slate-900"
+                    }`}
                     placeholder="e.g Web Development"
                   />
                 </div>
               </div>
 
               <div className="relative">
-                <label className="block text-sm font-medium mb-2">
+                <label className="block text-sm font-semibold mb-2">
                   Description
                 </label>
                 <div className="relative">
@@ -564,28 +570,32 @@ const CreateCourse = () => {
                     name="description"
                     value={formData.description}
                     onChange={handleInputChange}
-                    className="w-full pl-0 pr-4 py-3 bg-transparent border dark:border-gray-700 rounded-lg focus:ring-2 focus:ring-amber-400 outline-none transition-all"
+                    className={`w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-amber-400 outline-none transition-all ${
+                      isDarkMode ? "bg-transparent border-gray-700" : "bg-white/90 border-slate-300 text-slate-900"
+                    }`}
                     placeholder="e.g This course will teach you how to..."
                   />
                 </div>
               </div>
 
               {/*  Independent Pricing Fields: Indian Rupees & Ethereum (Separate & Distinct) */}
-              <div className="p-4 rounded-xl border border-gray-700/80 bg-gray-900/40 space-y-3">
+              <div className={`p-4 rounded-xl border space-y-3 ${
+                isDarkMode ? "border-gray-700/80 bg-gray-900/40" : "border-amber-200/80 bg-amber-50/70"
+              }`}>
                 <div className="flex items-center justify-between">
-                  <label className="block text-sm font-bold text-gray-200">
+                  <label className={`block text-sm font-bold ${isDarkMode ? "text-gray-200" : "text-slate-800"}`}>
                     Course Pricing (Set Separately for Both Payment Options)
                   </label>
-                  <span className="text-[11px] text-amber-400 font-semibold">Separate Rates</span>
+                  <span className={`text-[11px] font-semibold ${isDarkMode ? "text-amber-400" : "text-amber-700"}`}>Separate Rates</span>
                 </div>
-                <p className="text-xs text-gray-400">
+                <p className={`text-xs ${isDarkMode ? "text-gray-400" : "text-slate-600"}`}>
                   Set independent custom prices for real-money UPI and Ethereum. Students can purchase using whichever method they prefer.
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
                   {/* Ethereum Price Input (FIRST) */}
                   <div className="relative">
-                    <label className="block text-xs font-semibold text-amber-400 mb-1.5">
+                    <label className={`block text-xs font-semibold mb-1.5 ${isDarkMode ? "text-amber-400" : "text-amber-700"}`}>
                       ⟠ Price in Ethereum (ETH)
                     </label>
                     <div className="relative">
@@ -596,7 +606,9 @@ const CreateCourse = () => {
                         name="price_eth"
                         value={formData.price_eth}
                         onChange={handleInputChange}
-                        className="w-full pl-10 pr-4 py-3 bg-transparent border dark:border-gray-700 rounded-lg focus:ring-2 focus:ring-amber-400 outline-none transition-all font-mono text-sm"
+                        className={`w-full pl-10 pr-4 py-3 border rounded-lg focus:ring-2 focus:ring-amber-400 outline-none transition-all font-mono text-sm ${
+                          isDarkMode ? "bg-transparent border-gray-700" : "bg-white border-amber-200 text-slate-900"
+                        }`}
                         placeholder="e.g. 0.05 or 0.01"
                       />
                       <div className="absolute left-3 top-1/2 -translate-y-1/2">
@@ -605,14 +617,14 @@ const CreateCourse = () => {
                         </span>
                       </div>
                     </div>
-                    <span className="text-[11px] text-gray-400 block mt-1">
+                    <span className={`text-[11px] block mt-1 ${isDarkMode ? "text-gray-400" : "text-slate-500"}`}>
                       Exact fee for students paying with Web3 / MetaMask
                     </span>
                   </div>
 
                   {/* Indian Rupees / UPI Price Input (SECOND) */}
                   <div className="relative">
-                    <label className="block text-xs font-semibold text-emerald-400 mb-1.5">
+                    <label className={`block text-xs font-semibold mb-1.5 ${isDarkMode ? "text-emerald-400" : "text-emerald-700"}`}>
                       🇮🇳 Price in Indian Rupees / UPI (₹ INR)
                     </label>
                     <div className="relative">
@@ -623,7 +635,9 @@ const CreateCourse = () => {
                         name="price_inr"
                         value={formData.price_inr}
                         onChange={handleInputChange}
-                        className="w-full pl-10 pr-4 py-3 bg-transparent border dark:border-gray-700 rounded-lg focus:ring-2 focus:ring-emerald-400 outline-none transition-all font-mono text-sm"
+                        className={`w-full pl-10 pr-4 py-3 border rounded-lg focus:ring-2 focus:ring-emerald-400 outline-none transition-all font-mono text-sm ${
+                          isDarkMode ? "bg-transparent border-gray-700" : "bg-white border-emerald-200 text-slate-900"
+                        }`}
                         placeholder="e.g. 500 or 1"
                       />
                       <div className="absolute left-3 top-1/2 -translate-y-1/2">
@@ -632,7 +646,7 @@ const CreateCourse = () => {
                         </span>
                       </div>
                     </div>
-                    <span className="text-[11px] text-gray-400 block mt-1">
+                    <span className={`text-[11px] block mt-1 ${isDarkMode ? "text-gray-400" : "text-slate-500"}`}>
                       Exact fee for students paying via Indian Rupees / UPI
                     </span>
                   </div>
@@ -640,7 +654,7 @@ const CreateCourse = () => {
               </div>
 
               <div className="relative">
-                <label className="block text-sm font-medium mb-2">
+                <label className="block text-sm font-semibold mb-2">
                   Category
                 </label>
                 <div className="relative">
@@ -650,7 +664,9 @@ const CreateCourse = () => {
                     name="category"
                     value={formData.category}
                     onChange={handleInputChange}
-                    className="w-full pl-0 pr-4 py-3 bg-transparent border dark:border-gray-700 rounded-lg focus:ring-2 focus:ring-amber-400 outline-none transition-all"
+                    className={`w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-amber-400 outline-none transition-all ${
+                      isDarkMode ? "bg-transparent border-gray-700" : "bg-white/90 border-slate-300 text-slate-900"
+                    }`}
                     placeholder="e.g IT, Business, Marketing"
                   />
 

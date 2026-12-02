@@ -146,7 +146,9 @@ const MyTestMarks = () => {
   /* NAVBAR                                                            */
   /* ================================================================ */
   const Navbar = () => (
-    <nav className="flex justify-between items-center p-6 border-b border-amber-500/20 backdrop-blur-md sticky top-0 z-40 bg-opacity-80">
+    <nav className={`flex justify-between items-center p-6 border-b backdrop-blur-xl sticky top-0 z-40 ${
+      isDarkMode ? "border-amber-500/20 bg-opacity-80" : "border-amber-200/60 bg-white/80 shadow-sm"
+    }`}>
       <div
         className="flex items-center space-x-3 cursor-pointer"
         onClick={() => navigate("/")}
@@ -156,7 +158,7 @@ const MyTestMarks = () => {
           alt="Logo"
           className="w-12 h-12 rounded-full shadow-lg border border-amber-400/40"
         />
-        <h1 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-amber-400 to-amber-200 bg-clip-text text-transparent">
+        <h1 className={`text-3xl font-extrabold tracking-tight ${isDarkMode ? "bg-gradient-to-r from-amber-400 to-amber-200 bg-clip-text text-transparent" : "light-gradient-text"}`}>
           Edusphere
         </h1>
       </div>
@@ -165,31 +167,31 @@ const MyTestMarks = () => {
         <div className="hidden md:flex space-x-8">
           <Link
             to={userRole === "educator" ? "/educatorhome" : "/studenthome"}
-            className="group relative text-lg font-medium hover:text-amber-400 transition-colors"
+            className={`group relative text-lg font-medium transition-colors ${isDarkMode ? "hover:text-amber-400" : "text-slate-700 hover:text-amber-600 font-semibold"}`}
           >
             Home
             <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-amber-400 group-hover:w-full transition-all duration-300" />
           </Link>
           <Link
             to="/courses"
-            className="group relative text-lg font-medium hover:text-amber-400 transition-colors"
+            className={`group relative text-lg font-medium transition-colors ${isDarkMode ? "hover:text-amber-400" : "text-slate-700 hover:text-amber-600 font-semibold"}`}
           >
             Courses
             <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-amber-400 group-hover:w-full transition-all duration-300" />
           </Link>
           <Link
             to="/tests"
-            className="group relative text-lg font-medium hover:text-amber-400 transition-colors"
+            className={`group relative text-lg font-medium transition-colors ${isDarkMode ? "hover:text-amber-400" : "text-slate-700 hover:text-amber-600 font-semibold"}`}
           >
             Tests
             <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-amber-400 group-hover:w-full transition-all duration-300" />
           </Link>
           <Link
             to="/my-test-marks"
-            className="group relative text-lg font-semibold text-amber-400"
+            className={`group relative text-lg font-semibold ${isDarkMode ? "text-amber-400" : "text-amber-600"}`}
           >
             My Marks
-            <span className="absolute -bottom-1 left-0 w-full h-0.5 bg-amber-400" />
+            <span className="absolute -bottom-1 left-0 w-full h-0.5 bg-amber-500" />
           </Link>
         </div>
 
@@ -199,8 +201,10 @@ const MyTestMarks = () => {
           whileTap={{ scale: 0.96 }}
           className={`flex items-center gap-2 px-4 py-2 rounded-full font-medium ${
             walletConnected
-              ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 shadow-sm"
-              : "bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white shadow-md shadow-amber-500/20"
+              ? isDarkMode
+                ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 shadow-sm"
+                : "bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-sm"
+              : "bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white shadow-md shadow-amber-500/20 light-btn-shimmer"
           } transition-all`}
           onClick={
             walletConnected
@@ -285,7 +289,7 @@ const MyTestMarks = () => {
       className={`min-h-screen ${
         isDarkMode
           ? "bg-gradient-to-br from-black via-gray-900 to-gray-800 text-gray-100"
-          : "bg-gradient-to-br from-amber-50 via-white to-yellow-50 text-gray-900"
+          : "bg-transparent text-slate-900"
       } transition-colors duration-300`}
     >
       <Navbar />
@@ -298,37 +302,41 @@ const MyTestMarks = () => {
           className={`rounded-3xl p-8 border shadow-xl mb-8 ${
             isDarkMode
               ? "bg-gradient-to-r from-gray-900 via-gray-800 to-black border-amber-500/30"
-              : "bg-gradient-to-r from-amber-100 via-amber-50 to-white border-amber-300"
+              : "light-glass-card"
           }`}
         >
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div>
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold uppercase tracking-wider bg-amber-500/20 text-amber-400 border border-amber-400/30 mb-3">
+              <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold uppercase tracking-wider border mb-3 ${
+                isDarkMode ? "bg-amber-500/20 text-amber-400 border-amber-400/30" : "bg-amber-100/80 text-amber-800 border-amber-300"
+              }`}>
                 <FiAward className="w-3.5 h-3.5" />
                 Personal Score Dashboard
               </div>
               <h1 className="text-3xl md:text-4xl font-black mb-2">
-                Student <span className="text-amber-400">Test Review</span> & Marks
+                Student <span className={isDarkMode ? "text-amber-400" : "light-gradient-text"}>Test Review</span> & Marks
               </h1>
-              <p className={`text-sm ${isDarkMode ? "text-gray-400" : "text-gray-600"}`}>
+              <p className={`text-sm ${isDarkMode ? "text-gray-400" : "text-slate-600"}`}>
                 All your past assessments, scores, answers, and detailed mistake reviews in one place.
               </p>
             </div>
             <div className="flex flex-col items-end gap-2">
               {effectiveName && (
-                <div className="text-amber-400 font-bold text-sm">
+                <div className={`font-bold text-sm ${isDarkMode ? "text-amber-400" : "text-amber-700"}`}>
                   {effectiveName}
                 </div>
               )}
               {effectiveWallet && (
-                <div className="flex items-center gap-2 text-xs font-mono px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
+                <div className={`flex items-center gap-2 text-xs font-mono px-3 py-1.5 rounded-lg border ${
+                  isDarkMode ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400" : "bg-emerald-50 border-emerald-200 text-emerald-700"
+                }`}>
                   <FiShield className="w-3.5 h-3.5" />
                   {effectiveWallet.length > 16 ? `${effectiveWallet.slice(0, 10)}...${effectiveWallet.slice(-6)}` : effectiveWallet}
                 </div>
               )}
               <Link
                 to="/tests"
-                className="flex items-center gap-2 px-4 py-2 rounded-xl font-bold text-sm bg-amber-500 hover:bg-amber-400 text-black transition-all"
+                className="flex items-center gap-2 px-4 py-2 rounded-xl font-bold text-sm bg-amber-500 hover:bg-amber-400 text-black transition-all light-btn-shimmer"
               >
                 <FiBookOpen className="w-4 h-4" />
                 Browse Tests
@@ -346,17 +354,17 @@ const MyTestMarks = () => {
             totalTests;
           return (
             <div className="grid grid-cols-3 gap-4 mb-8">
-              <div className={`rounded-2xl p-5 border text-center ${isDarkMode ? "bg-gray-900 border-gray-800" : "bg-white border-amber-200"}`}>
-                <span className="text-xs text-gray-400 block mb-1">Total Tests</span>
-                <span className="text-3xl font-black text-amber-400">{totalTests}</span>
+              <div className={`rounded-2xl p-5 border text-center ${isDarkMode ? "bg-gray-900 border-gray-800" : "light-glass-card"}`}>
+                <span className={`text-xs block mb-1 ${isDarkMode ? "text-gray-400" : "text-slate-500 font-semibold"}`}>Total Tests</span>
+                <span className={`text-3xl font-black ${isDarkMode ? "text-amber-400" : "text-amber-600"}`}>{totalTests}</span>
               </div>
-              <div className={`rounded-2xl p-5 border text-center ${isDarkMode ? "bg-gray-900 border-gray-800" : "bg-white border-amber-200"}`}>
-                <span className="text-xs text-gray-400 block mb-1">Passed</span>
-                <span className="text-3xl font-black text-emerald-400">{passed}</span>
+              <div className={`rounded-2xl p-5 border text-center ${isDarkMode ? "bg-gray-900 border-gray-800" : "light-glass-card"}`}>
+                <span className={`text-xs block mb-1 ${isDarkMode ? "text-gray-400" : "text-slate-500 font-semibold"}`}>Passed</span>
+                <span className={`text-3xl font-black ${isDarkMode ? "text-emerald-400" : "text-emerald-600"}`}>{passed}</span>
               </div>
-              <div className={`rounded-2xl p-5 border text-center ${isDarkMode ? "bg-gray-900 border-gray-800" : "bg-white border-amber-200"}`}>
-                <span className="text-xs text-gray-400 block mb-1">Avg Score</span>
-                <span className="text-3xl font-black text-amber-400">{Math.round(avgScore)}%</span>
+              <div className={`rounded-2xl p-5 border text-center ${isDarkMode ? "bg-gray-900 border-gray-800" : "light-glass-card"}`}>
+                <span className={`text-xs block mb-1 ${isDarkMode ? "text-gray-400" : "text-slate-500 font-semibold"}`}>Avg Score</span>
+                <span className={`text-3xl font-black ${isDarkMode ? "text-amber-400" : "text-amber-600"}`}>{Math.round(avgScore)}%</span>
               </div>
             </div>
           );
@@ -548,24 +556,24 @@ const MyTestMarks = () => {
                         >
                           <div className="p-6 space-y-5">
                             {/* Header and Filter Bar */}
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-700/30">
+                            <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b ${isDarkMode ? "border-gray-700/30" : "border-slate-200"}`}>
                               <div>
-                                <h4 className="text-base font-bold text-amber-400 flex items-center gap-2">
+                                <h4 className={`text-base font-bold flex items-center gap-2 ${isDarkMode ? "text-amber-400" : "text-amber-700"}`}>
                                   <FiEye className="w-4 h-4" />
                                   <span>MCQ Mistake Analysis & Detailed Solutions</span>
                                 </h4>
-                                <p className="text-xs text-gray-400 mt-0.5">
+                                <p className={`text-xs mt-0.5 ${isDarkMode ? "text-gray-400" : "text-slate-600"}`}>
                                   Review your wrong answers and study the verified educator explanations.
                                 </p>
                               </div>
 
-                              <div className="flex items-center gap-1.5 p-1 rounded-xl bg-black/40 border border-gray-700">
+                              <div className={`flex items-center gap-1.5 p-1 rounded-xl border ${isDarkMode ? "bg-black/40 border-gray-700" : "bg-slate-100 border-slate-200"}`}>
                                 <button
                                   onClick={() => setFilter("all")}
                                   className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
                                     currentFilter === "all"
                                       ? "bg-amber-400 text-black shadow-sm"
-                                      : "text-gray-400 hover:text-white"
+                                      : isDarkMode ? "text-gray-400 hover:text-white" : "text-slate-600 hover:text-slate-900"
                                   }`}
                                 >
                                   All ({reviewItems.length})
@@ -575,7 +583,7 @@ const MyTestMarks = () => {
                                   className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
                                     currentFilter === "wrong"
                                       ? "bg-red-500 text-white shadow-sm"
-                                      : "text-red-400 hover:bg-red-500/20"
+                                      : isDarkMode ? "text-red-400 hover:bg-red-500/20" : "text-red-600 hover:bg-red-50"
                                   }`}
                                 >
                                   Wrong Answers ({wrongItems.length})
@@ -585,7 +593,7 @@ const MyTestMarks = () => {
                                   className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
                                     currentFilter === "correct"
                                       ? "bg-emerald-500 text-black shadow-sm"
-                                      : "text-emerald-400 hover:bg-emerald-500/20"
+                                      : isDarkMode ? "text-emerald-400 hover:bg-emerald-500/20" : "text-emerald-700 hover:bg-emerald-50"
                                   }`}
                                 >
                                   Correct ({correctItems.length})

@@ -20,6 +20,137 @@ import { API_BASE_URL, getCookie } from "../utils/api";
 import axios from "axios";
 import { toast } from "react-toastify";
 
+const triggerReceiptHtmlDownload = (htmlContent, filename) => {
+  const blob = new Blob([htmlContent], { type: "text/html;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+
+  // Directly trigger automatic file download - immune to browser popup blockers
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    try {
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (e) {}
+  }, 1000);
+
+  // Also attempt to open new tab preview if not blocked
+  try {
+    window.open(url, "_blank");
+  } catch (e) {}
+};
+
+export const downloadCoinRedemptionReceipt = (redeemData) => {
+  if (!redeemData) return;
+  const studentName = redeemData.student_name || redeemData.user_name || localStorage.getItem("studentName") || localStorage.getItem("username") || "Student";
+  const studentWallet = redeemData.student_wallet || localStorage.getItem("walletAddress") || "Connected Wallet";
+  const coinsRedeemed = Number(redeemData.coins_redeemed || 0);
+  const ethReward = Number(redeemData.ethers_reward ?? redeemData.amount ?? 0);
+  const remainingCoins = redeemData.remaining_coins !== undefined && redeemData.remaining_coins !== null
+    ? `${redeemData.remaining_coins} Coins`
+    : "Updated in Account";
+  const invoiceNo = redeemData.invoice_no || `EDURED-${Date.now().toString().slice(-6)}`;
+  const dateStr = redeemData.date || new Date().toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true });
+  const txRef = redeemData.transaction_address || redeemData.blockchain_hash || `REDEEM-${Date.now()}`;
+  const blockHash = redeemData.blockchain_hash || txRef;
+
+  const htmlContent = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Edusphere Coin Redemption Receipt - ${invoiceNo}</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: #0b0f19; color: #f3f4f6; padding: 40px 20px; margin: 0; }
+    .receipt-container { max-width: 640px; margin: 0 auto; background: #111827; border: 1px solid #374151; border-radius: 20px; padding: 36px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7); }
+    .header { text-align: center; border-bottom: 2px dashed #4b5563; padding-bottom: 24px; margin-bottom: 24px; }
+    .logo { font-size: 26px; font-weight: 900; color: #f59e0b; letter-spacing: -0.5px; margin: 0; }
+    .badge { display: inline-block; background: #4c1d95; color: #ddd6fe; font-size: 11px; font-weight: 800; padding: 4px 14px; border-radius: 9999px; text-transform: uppercase; margin-top: 10px; border: 1px solid #7c3aed; }
+    .invoice-meta { font-size: 13px; color: #9ca3af; margin-top: 8px; }
+    .banner { background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 14px; padding: 14px; text-align: center; margin-bottom: 24px; font-weight: bold; color: #fbbf24; font-size: 15px; }
+    .item-table { width: 100%; border-collapse: collapse; margin-bottom: 24px; }
+    .item-table tr { border-bottom: 1px solid #1f2937; }
+    .item-table td { padding: 12px 6px; font-size: 13px; }
+    .item-table td.label { color: #9ca3af; font-weight: 500; width: 42%; }
+    .item-table td.val { color: #ffffff; font-weight: 700; text-align: right; word-break: break-all; }
+    .highlight { color: #10b981; font-size: 18px; font-weight: 900; }
+    .footer { text-align: center; border-top: 1px solid #1f2937; padding-top: 20px; font-size: 11px; color: #6b7280; line-height: 1.6; }
+    @media print {
+      body { background: #ffffff; color: #111827; padding: 0; }
+      .receipt-container { border: 1px solid #e5e7eb; background: #ffffff; box-shadow: none; color: #111827; }
+      .logo { color: #d97706; }
+      .item-table td.label { color: #4b5563; }
+      .item-table td.val { color: #111827; }
+      .banner { background: #fffbeb; border-color: #fcd34d; color: #b45309; }
+    }
+  </style>
+</head>
+<body>
+  <div class="receipt-container">
+    <div class="header">
+      <h1 class="logo">EDUSPHERE</h1>
+      <div class="badge">Official Coin Redemption Receipt</div>
+      <div class="invoice-meta">Receipt No: <strong style="color: #f59e0b;">${invoiceNo}</strong> &bull; Date: ${dateStr}</div>
+    </div>
+    <div class="banner">
+      Coins Successfully Redeemed &amp; Reward Verified on Edusphere Ledger
+    </div>
+    <table class="item-table">
+      <tr>
+        <td class="label">Student Name</td>
+        <td class="val" style="color: #f59e0b; font-size: 14px;">${studentName}</td>
+      </tr>
+      <tr>
+        <td class="label">Wallet Address</td>
+        <td class="val" style="font-family: monospace; font-size: 11px;">${studentWallet}</td>
+      </tr>
+      <tr>
+        <td class="label">Redemption Summary</td>
+        <td class="val">${coinsRedeemed > 0 ? `${coinsRedeemed} Coins` : "Loyalty Coins"} &rarr; ${ethReward} ETH</td>
+      </tr>
+      <tr>
+        <td class="label">Coins Redeemed</td>
+        <td class="val" style="color: #fbbf24;">-${coinsRedeemed} Coins</td>
+      </tr>
+      <tr>
+        <td class="label">ETH Reward Value</td>
+        <td class="val highlight">+${ethReward} ETH</td>
+      </tr>
+      <tr>
+        <td class="label">Remaining Coin Balance</td>
+        <td class="val">${remainingCoins}</td>
+      </tr>
+      <tr>
+        <td class="label">Transaction Reference</td>
+        <td class="val" style="font-family: monospace; font-size: 11px; color: #38bdf8;">${txRef}</td>
+      </tr>
+      <tr>
+        <td class="label">Ledger Verification Hash</td>
+        <td class="val" style="font-family: monospace; font-size: 10px; color: #94a3b8;">${blockHash}</td>
+      </tr>
+      <tr>
+        <td class="label">Redemption Status</td>
+        <td class="val" style="color: #10b981;">REDEEMED &amp; SETTLED</td>
+      </tr>
+    </table>
+    <div class="footer">
+      This is a digitally generated coin redemption receipt from Edusphere Platform.<br />
+      Valid for student reward verification and transaction history records.
+    </div>
+  </div>
+  <script>
+    window.onload = function() {
+      setTimeout(function() { window.print(); }, 400);
+    };
+  </script>
+</body>
+</html>`;
+
+  triggerReceiptHtmlDownload(htmlContent, `Edusphere_Coin_Redemption_${invoiceNo}.html`);
+};
+
 export const downloadDepositReceipt = (depositData) => {
   if (!depositData) return;
   const user = depositData.user_name || localStorage.getItem("username") || "User";
@@ -109,26 +240,7 @@ export const downloadDepositReceipt = (depositData) => {
 </body>
 </html>`;
 
-  const blob = new Blob([htmlContent], { type: "text/html;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  
-  // Directly trigger automatic file download - immune to browser popup blockers
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `Edusphere_Deposit_${invoiceNo}.html`;
-  document.body.appendChild(a);
-  a.click();
-  setTimeout(() => {
-    try {
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    } catch (e) {}
-  }, 1000);
-
-  // Also attempt to open new tab preview if not blocked
-  try {
-    window.open(url, "_blank");
-  } catch (e) {}
+  triggerReceiptHtmlDownload(htmlContent, `Edusphere_Deposit_${invoiceNo}.html`);
 };
 
 const ThreeLineMenu = ({ onAddMoneyClick, isEducator: propIsEducator }) => {
@@ -727,23 +839,27 @@ const ThreeLineMenu = ({ onAddMoneyClick, isEducator: propIsEducator }) => {
                 }`}
               >
                 {/* Header */}
-                <div className="flex items-center justify-between pb-4 mb-5 border-b border-gray-700/50">
+                <div className={`flex items-center justify-between pb-4 mb-5 border-b ${isDarkMode ? "border-gray-700/50" : "border-slate-200"}`}>
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-2xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center">
+                    <div className={`w-10 h-10 rounded-2xl flex items-center justify-center border ${
+                      isDarkMode ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/30" : "bg-emerald-50 text-emerald-600 border-emerald-200"
+                    }`}>
                       <FiPlusCircle className="text-xl" />
                     </div>
                     <div>
                       <h3 className="text-base font-black tracking-tight">Add Indian Rupees (INR)</h3>
-                      <p className="text-xs text-gray-400">
+                      <p className={`text-xs ${isDarkMode ? "text-gray-400" : "text-slate-500"}`}>
                         {isEducator ? "Educator Account • Max ₹2000" : "Student Account • Max ₹500"}
-                        {" • "}Available: <strong className="text-emerald-400 font-mono font-bold">₹{Number(inrBalance).toLocaleString("en-IN")}</strong>
+                        {" • "}Available: <strong className={`font-mono font-bold ${isDarkMode ? "text-emerald-400" : "text-emerald-600"}`}>₹{Number(inrBalance).toLocaleString("en-IN")}</strong>
                       </p>
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => setShowAddMoneyModal(false)}
-                    className="w-8 h-8 rounded-full bg-gray-800/80 hover:bg-gray-700 text-gray-400 hover:text-white flex items-center justify-center transition-colors text-sm cursor-pointer"
+                    className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors text-sm cursor-pointer ${
+                      isDarkMode ? "bg-gray-800/80 hover:bg-gray-700 text-gray-400 hover:text-white" : "bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900"
+                    }`}
                   >
                     ✕
                   </button>
@@ -751,7 +867,7 @@ const ThreeLineMenu = ({ onAddMoneyClick, isEducator: propIsEducator }) => {
 
                 {/* Deposit Method Tabs */}
                 <div className="mb-4">
-                  <label className="block text-xs font-semibold text-gray-300 mb-2">
+                  <label className={`block text-xs font-semibold mb-2 ${isDarkMode ? "text-gray-300" : "text-slate-700"}`}>
                     Select Deposit Method
                   </label>
                   <div className="grid grid-cols-2 gap-2">
@@ -760,10 +876,12 @@ const ThreeLineMenu = ({ onAddMoneyClick, isEducator: propIsEducator }) => {
                       onClick={() => setAddMoneyMethod("upi")}
                       className={`py-2.5 px-3 rounded-xl border text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
                         addMoneyMethod === "upi"
-                          ? "bg-emerald-500/20 border-emerald-400 text-emerald-300 shadow-sm"
+                          ? isDarkMode
+                            ? "bg-emerald-500/20 border-emerald-400 text-emerald-300 shadow-sm"
+                            : "bg-emerald-50 border-emerald-500 text-emerald-700 shadow-sm"
                           : isDarkMode
                           ? "bg-gray-800/50 border-gray-700 text-gray-400 hover:text-gray-200"
-                          : "bg-gray-100 border-gray-300 text-gray-600 hover:text-gray-900"
+                          : "bg-slate-100 border-slate-200 text-slate-600 hover:text-slate-900"
                       }`}
                     >
                       <span>⚡ UPI ID (VPA)</span>
@@ -773,10 +891,12 @@ const ThreeLineMenu = ({ onAddMoneyClick, isEducator: propIsEducator }) => {
                       onClick={() => setAddMoneyMethod("card")}
                       className={`py-2.5 px-3 rounded-xl border text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
                         addMoneyMethod === "card"
-                          ? "bg-emerald-500/20 border-emerald-400 text-emerald-300 shadow-sm"
+                          ? isDarkMode
+                            ? "bg-emerald-500/20 border-emerald-400 text-emerald-300 shadow-sm"
+                            : "bg-emerald-50 border-emerald-500 text-emerald-700 shadow-sm"
                           : isDarkMode
                           ? "bg-gray-800/50 border-gray-700 text-gray-400 hover:text-gray-200"
-                          : "bg-gray-100 border-gray-300 text-gray-600 hover:text-gray-900"
+                          : "bg-slate-100 border-slate-200 text-slate-600 hover:text-slate-900"
                       }`}
                     >
                       <span>💳 Credit / Debit Card</span>
@@ -788,7 +908,7 @@ const ThreeLineMenu = ({ onAddMoneyClick, isEducator: propIsEducator }) => {
                 <div className="mb-4">
                   {addMoneyMethod === "upi" ? (
                     <div>
-                      <label className="block text-xs font-semibold text-gray-300 mb-1">
+                      <label className={`block text-xs font-semibold mb-1 ${isDarkMode ? "text-gray-300" : "text-slate-700"}`}>
                         Enter UPI ID
                       </label>
                       <input
@@ -801,14 +921,14 @@ const ThreeLineMenu = ({ onAddMoneyClick, isEducator: propIsEducator }) => {
                         className={`w-full px-4 py-2.5 rounded-xl border text-xs outline-none transition-all ${
                           isDarkMode
                             ? "bg-gray-800/70 border-gray-700 focus:border-emerald-400 text-white placeholder-gray-500"
-                            : "bg-gray-50 border-gray-300 focus:border-emerald-500 text-gray-900 placeholder-gray-400"
+                            : "bg-slate-50 border-slate-300 focus:border-emerald-500 text-slate-900 placeholder-slate-400"
                         }`}
                       />
                     </div>
                   ) : (
                     <div className="space-y-2.5">
                       <div>
-                        <label className="block text-xs font-semibold text-gray-300 mb-1">
+                        <label className={`block text-xs font-semibold mb-1 ${isDarkMode ? "text-gray-300" : "text-slate-700"}`}>
                           Card Number
                         </label>
                         <input
@@ -822,13 +942,13 @@ const ThreeLineMenu = ({ onAddMoneyClick, isEducator: propIsEducator }) => {
                           className={`w-full px-4 py-2.5 rounded-xl border text-xs font-mono outline-none tracking-widest ${
                             isDarkMode
                               ? "bg-gray-800/70 border-gray-700 focus:border-emerald-400 text-white"
-                              : "bg-gray-50 border-gray-300 focus:border-emerald-500 text-gray-900"
+                              : "bg-slate-50 border-slate-300 focus:border-emerald-500 text-slate-900"
                           }`}
                         />
                       </div>
                       <div className="grid grid-cols-2 gap-2">
                         <div>
-                          <label className="block text-xs font-semibold text-gray-300 mb-1">
+                          <label className={`block text-xs font-semibold mb-1 ${isDarkMode ? "text-gray-300" : "text-slate-700"}`}>
                             Expiry (MM/YY)
                           </label>
                           <input
@@ -846,12 +966,12 @@ const ThreeLineMenu = ({ onAddMoneyClick, isEducator: propIsEducator }) => {
                             className={`w-full px-4 py-2.5 rounded-xl border text-xs font-mono outline-none ${
                               isDarkMode
                                 ? "bg-gray-800/70 border-gray-700 focus:border-emerald-400 text-white"
-                                : "bg-gray-50 border-gray-300 focus:border-emerald-500 text-gray-900"
+                                : "bg-slate-50 border-slate-300 focus:border-emerald-500 text-slate-900"
                             }`}
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-semibold text-gray-300 mb-1">
+                          <label className={`block text-xs font-semibold mb-1 ${isDarkMode ? "text-gray-300" : "text-slate-700"}`}>
                             CVV (3 Digits)
                           </label>
                           <input
@@ -865,7 +985,7 @@ const ThreeLineMenu = ({ onAddMoneyClick, isEducator: propIsEducator }) => {
                             className={`w-full px-4 py-2.5 rounded-xl border text-xs font-mono outline-none ${
                               isDarkMode
                                 ? "bg-gray-800/70 border-gray-700 focus:border-emerald-400 text-white"
-                                : "bg-gray-50 border-gray-300 focus:border-emerald-500 text-gray-900"
+                                : "bg-slate-50 border-slate-300 focus:border-emerald-500 text-slate-900"
                             }`}
                           />
                         </div>
@@ -877,10 +997,12 @@ const ThreeLineMenu = ({ onAddMoneyClick, isEducator: propIsEducator }) => {
                 {/* Amount input */}
                 <div className="mb-6">
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-xs font-semibold text-gray-300">
+                    <label className={`text-xs font-semibold ${isDarkMode ? "text-gray-300" : "text-slate-700"}`}>
                       Amount to Add (₹ INR)
                     </label>
-                    <span className="text-[11px] font-bold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full">
+                    <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${
+                      isDarkMode ? "text-amber-400 bg-amber-500/10 border-amber-500/20" : "text-amber-700 bg-amber-50 border-amber-200"
+                    }`}>
                       Max Limit: ₹{maxAllowed}
                     </span>
                   </div>

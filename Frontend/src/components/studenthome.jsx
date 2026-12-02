@@ -268,18 +268,18 @@ const Studenthome = () => {
     <div
       className={`${isDarkMode
           ? "bg-gradient-to-r from-black to-gray-700 text-gold"
-          : "bg-gradient-to-br from-slate-50 via-white to-amber-50/30 text-slate-900"
-        } transition-colors duration-300`}
+          : "bg-transparent text-slate-900"
+        } min-h-screen flex flex-col justify-between transition-colors duration-300`}
     >
       {/* Navbar Section */}
-      <nav className={`flex justify-between items-center p-5 px-8 ${isDarkMode ? "bg-gray-900/80 border-b border-gray-700/50" : "bg-white/85 backdrop-blur-md border-b border-slate-200/80 shadow-sm"} sticky top-0 z-40`}>
+      <nav className={`flex justify-between items-center p-5 px-8 ${isDarkMode ? "bg-gray-900/80 border-b border-gray-700/50" : "bg-white/80 backdrop-blur-xl border-b border-amber-200/60 shadow-sm"} sticky top-0 z-40`}>
         <div className="flex items-center space-x-2">
 
           <img src="/images/Edusphere logo.png" alt="Logo" className="w-12 h-12 rounded-full shadow-lg" />
 
 
 
-          <h1 className="text-4xl font-bold ">Edusphere</h1>
+          <h1 className={`text-4xl font-bold ${isDarkMode ? "" : "light-gradient-text font-extrabold"}`}>Edusphere</h1>
         </div>
         <div className="flex items-center space-x-8">
           <div className="flex space-x-8">
@@ -323,8 +323,8 @@ const Studenthome = () => {
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             className={`flex items-center gap-2 px-4 py-2 rounded-full ${walletConnected ?
-                'bg-emerald-500/20 text-emerald-400' :
-                'bg-amber-500 hover:bg-amber-600 text-white'
+                (isDarkMode ? 'bg-emerald-500/20 text-emerald-400' : 'bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold shadow-sm') :
+                'bg-amber-500 hover:bg-amber-600 text-white light-btn-shimmer'
               } transition-colors`}
             onClick={walletConnected ? handleWalletClick : ()=>connectWallet(()=>navigate('/signup'))}
           >
@@ -364,17 +364,27 @@ const Studenthome = () => {
 
       {/* Main Content Section */}
       <div className="container mx-auto py-14 px-6 relative">
-        <div className="flex justify-between items-center">
-          <div className="w-1/2">
+        <div className="flex flex-col lg:flex-row justify-between items-center gap-10">
+          <motion.div
+            initial={{ opacity: 0, x: -30 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.6 }}
+            className={`w-full lg:w-1/2 ${isDarkMode ? "" : "light-glass-card rounded-3xl p-4"}`}
+          >
             <DotLottieReact
               src="https://lottie.host/b3d4cb2f-dce5-406a-938f-0ed9f0b58974/k1qWoZHhWD.lottie"
               loop
               autoplay
               className="w-full h-[500px] flex justify-center"
             />
-          </div>
-          <div className="lg:w-1/2 space-y-8 animate-fade-in-up delay-100">
-            <h2 className={`text-5xl md:text-6xl font-extrabold leading-tight ${isDarkMode ? "bg-gradient-to-r from-amber-500 to-amber-300 bg-clip-text text-transparent" : "bg-gradient-to-r from-amber-600 via-amber-500 to-yellow-600 bg-clip-text text-transparent"}`}>
+          </motion.div>
+          <motion.div
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.1 }}
+            className="lg:w-1/2 space-y-8"
+          >
+            <h2 className={`text-5xl md:text-6xl font-extrabold leading-tight ${isDarkMode ? "bg-gradient-to-r from-amber-500 to-amber-300 bg-clip-text text-transparent" : "light-gradient-text"}`}>
               Revolutionizing Education with Blockchain
             </h2>
             <p className={`text-xl leading-relaxed ${isDarkMode ? "text-gray-300" : "text-slate-600 font-normal"}`}>
@@ -382,20 +392,20 @@ const Studenthome = () => {
               earn rewards for your achievements, and access a world of knowledge powered by Web3 technology.
             </p>
             <div className="flex flex-wrap gap-4">
-              <Link to="/courses" className={`${isDarkMode ? "bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-600 hover:to-amber-500 text-white shadow-amber-500/30" : "bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-600 hover:to-amber-500 text-slate-950 shadow-amber-500/25"} px-8 py-4 rounded-full text-lg font-bold shadow-lg transition-all duration-300`}>
+              <Link to="/courses" className={`${isDarkMode ? "bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-600 hover:to-amber-500 text-white shadow-amber-500/30" : "bg-gradient-to-r from-amber-500 via-orange-500 to-amber-500 text-white shadow-amber-500/25 light-btn-shimmer"} px-8 py-4 rounded-full text-lg font-bold shadow-lg transition-all duration-300`}>
                 Explore Courses
               </Link>
-              <Link to="/tests" className={`${isDarkMode ? "bg-amber-500/20 border-2 border-amber-400 text-amber-400 hover:bg-amber-400 hover:text-black" : "bg-white border-2 border-amber-500 text-amber-700 hover:bg-amber-500 hover:text-black shadow-md shadow-amber-100"} px-8 py-4 rounded-full text-lg font-bold shadow-lg transition-all duration-300`}>
+              <Link to="/tests" className={`${isDarkMode ? "bg-amber-500/20 border-2 border-amber-400 text-amber-400 hover:bg-amber-400 hover:text-black" : "bg-white/90 border-2 border-amber-500 text-amber-700 hover:bg-amber-500 hover:text-white shadow-md shadow-amber-100 light-btn-shimmer"} px-8 py-4 rounded-full text-lg font-bold shadow-lg transition-all duration-300`}>
                 Give Tests
               </Link>
-              <Link to="/my-test-marks" className={`${isDarkMode ? "bg-emerald-500/20 border-2 border-emerald-400 text-emerald-400 hover:bg-emerald-400 hover:text-black" : "bg-white border-2 border-emerald-500 text-emerald-700 hover:bg-emerald-500 hover:text-black shadow-md shadow-emerald-100"} px-8 py-4 rounded-full text-lg font-bold shadow-lg transition-all duration-300`}>
+              <Link to="/my-test-marks" className={`${isDarkMode ? "bg-emerald-500/20 border-2 border-emerald-400 text-emerald-400 hover:bg-emerald-400 hover:text-black" : "bg-white/90 border-2 border-emerald-500 text-emerald-700 hover:bg-emerald-500 hover:text-white shadow-md shadow-emerald-100 light-btn-shimmer"} px-8 py-4 rounded-full text-lg font-bold shadow-lg transition-all duration-300`}>
                 Test Review
               </Link>
-              <Link to="/howitworks" className={`${isDarkMode ? "border-2 border-amber-500 text-amber-500 hover:bg-amber-500/10" : "border-2 border-slate-300 bg-white text-slate-700 hover:bg-slate-100 hover:border-slate-400 shadow-sm"} px-8 py-4 rounded-full text-lg font-semibold transition-colors duration-300`}>
+              <Link to="/howitworks" className={`${isDarkMode ? "border-2 border-amber-500 text-amber-500 hover:bg-amber-500/10" : "border-2 border-slate-300 bg-white/90 text-slate-700 hover:bg-slate-100 hover:border-slate-400 shadow-sm"} px-8 py-4 rounded-full text-lg font-semibold transition-colors duration-300`}>
                 How It Works
               </Link>
             </div>
-          </div>
+          </motion.div>
         </div>
       </div>
 

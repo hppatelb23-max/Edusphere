@@ -11,11 +11,26 @@
       "6af86744730cb9221f3c0f6c",
       "6af86744730cb9221f3c0f6a"
     ],
-    "createdAt": "2026-11-27T15:59:52.786Z",
-    "inr_balance": 6338.0002,
-    "inr_earnings": 2471.0002,
+    "createdAt": "2026-12-02T16:54:19.329Z",
+    "inr_balance": 6837.0002,
+    "inr_earnings": 2970.0002,
     "locked_account_name": "Prof Pramila Chawan",
     "metamask_wallet_id": "0x8410018e96ab3e9fcfde497e11da5620d2ab5408",
-    "updatedAt": "2026-11-27T15:59:52.786Z"
+    "updatedAt": "2026-12-02T17:18:43.239Z"
+  },
+  {
+    "_id": "6b103ab43255e2608119af8a",
+    "__v": 5,
+    "admin_name": "Prof Mahesh Shirole",
+    "courses_created": [],
+    "courses_enrolled": [
+      "6af86744730cb9221f3c0f66"
+    ],
+    "createdAt": "2026-12-02T16:54:19.334Z",
+    "inr_balance": 101,
+    "inr_earnings": 100,
+    "locked_account_name": "Prof Mahesh Shirole",
+    "metamask_wallet_id": "0x4581f820c41fe8d68c6ac5668ac60d415b587473",
+    "updatedAt": "2026-12-02T17:28:03.797Z"
   }
 ]

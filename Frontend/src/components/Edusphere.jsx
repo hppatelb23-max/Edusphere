@@ -175,7 +175,7 @@ const Edusphere = () => {
       <div
         className={`relative min-h-screen ${isDarkMode
             ? "bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900"
-            : "bg-gradient-to-br from-slate-50 via-white to-amber-50/30 text-slate-900"
+            : "bg-transparent text-slate-900"
           } 
         transition-all duration-500`}
       >
@@ -216,11 +216,14 @@ const Edusphere = () => {
         </div>
         {/* Enhanced Navbar */}
         <motion.nav
-          className={`sticky top-0 z-50 transition-all duration-300 ${navScroll ? "backdrop-blur-xl bg-white/5 shadow-lg" : "backdrop-blur-md"
-            }`}
+          className={`sticky top-0 z-50 transition-all duration-300 ${
+            isDarkMode
+              ? navScroll ? "backdrop-blur-xl bg-white/5 shadow-lg" : "backdrop-blur-md"
+              : navScroll ? "backdrop-blur-xl bg-white/85 shadow-md border-b border-amber-200/60" : "backdrop-blur-md bg-white/70 border-b border-slate-200/70"
+          }`}
           animate={{
             borderBottomWidth: navScroll ? 1 : 0,
-            borderColor: "rgba(245, 158, 11, 0.1)"
+            borderColor: isDarkMode ? "rgba(245, 158, 11, 0.1)" : "rgba(217, 119, 6, 0.18)"
           }}
         >
           <div className="container mx-auto px-6 py-4 flex justify-between items-center">
@@ -234,7 +237,7 @@ const Edusphere = () => {
                 alt="Logo"
                 className="w-20 h-12 rounded-full shadow-lg"
               />
-              <h1 className="text-4xl font-bold bg-gradient-to-r from-amber-500 to-yellow-400 bg-clip-text text-transparent">
+              <h1 className={`text-4xl font-bold ${isDarkMode ? "bg-gradient-to-r from-amber-500 to-yellow-400 bg-clip-text text-transparent" : "light-gradient-text"}`}>
                 Edusphere
               </h1>
             </motion.div>
@@ -242,16 +245,16 @@ const Edusphere = () => {
             <div className="flex items-center gap-6">
               <Link
                 to="/Edusphere"
-                className={`group relative text-lg font-medium ${isDarkMode ? "text-white" : "text-gray-900"
-                  } hover:text-amber-300 transition-colors`}
+                className={`group relative text-lg font-medium ${isDarkMode ? "text-white hover:text-amber-300" : "text-slate-700 hover:text-amber-600 font-semibold"
+                  } transition-colors`}
               >
                 Home
-                <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-amber-300 group-hover:w-full transition-all duration-300"></span>
+                <span className={`absolute -bottom-1 left-0 w-0 h-0.5 ${isDarkMode ? "bg-amber-300" : "bg-amber-500"} group-hover:w-full transition-all duration-300`}></span>
               </Link>
 
               <Link
-                className={`group relative text-lg font-medium ${isDarkMode ? "text-white" : "text-gray-900"
-                  } hover:text-amber-300 transition-colors`}
+                className={`group relative text-lg font-medium ${isDarkMode ? "text-white hover:text-amber-300" : "text-slate-700 hover:text-amber-600 font-semibold"
+                  } transition-colors`}
                 onClick={() => {
                   const element = document.getElementById("features");
                   if (element) {
@@ -264,21 +267,22 @@ const Edusphere = () => {
                 style={{ cursor: "pointer" }}
               >
                 About
-                <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-amber-300 group-hover:w-full transition-all duration-300"></span>
+                <span className={`absolute -bottom-1 left-0 w-0 h-0.5 ${isDarkMode ? "bg-amber-300" : "bg-amber-500"} group-hover:w-full transition-all duration-300`}></span>
               </Link>
 
               <button
                 onClick={handleStartLearning}
-                className={`group relative text-lg font-medium ${isDarkMode ? "text-white" : "text-gray-900"
-                  } hover:text-amber-300 transition-colors cursor-pointer`}
+                className={`group relative text-lg font-medium ${isDarkMode ? "text-white hover:text-amber-300" : "text-slate-700 hover:text-amber-600 font-semibold"
+                  } transition-colors cursor-pointer`}
               >
                 Get Started
-                <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-amber-300 group-hover:w-full transition-all duration-300"></span>
+                <span className={`absolute -bottom-1 left-0 w-0 h-0.5 ${isDarkMode ? "bg-amber-300" : "bg-amber-500"} group-hover:w-full transition-all duration-300`}></span>
               </button>
 
               <motion.button
-                whileHover={{ rotate: 15 }}
-                className="text-3xl p-2 rounded-full bg-opacity-20 backdrop-blur-sm"
+                whileHover={{ rotate: 15, scale: 1.08 }}
+                whileTap={{ scale: 0.92 }}
+                className={`text-3xl p-2 rounded-full backdrop-blur-sm transition-colors ${isDarkMode ? "bg-opacity-20" : "hover:bg-amber-100/70"}`}
                 onClick={toggleTheme}
               >
                 {isDarkMode ? "🌙" : "☀️"}
@@ -286,7 +290,7 @@ const Edusphere = () => {
             </div>
           </div>
         </motion.nav>
-        <div className="border-b-4 border-amber-300"></div>
+        <div className={isDarkMode ? "border-b-4 border-amber-300" : "border-b border-amber-200/70"}></div>
 
         {/* Hero Section */}
         <section className="relative pt-32 pb-48">
@@ -307,7 +311,7 @@ const Edusphere = () => {
             >
               <h1 className="text-7xl font-bold mb-8 leading-tight">
                 <motion.span
-                  className="bg-gradient-to-r ml-12 from-amber-500 to-amber-300 bg-clip-text text-transparent"
+                  className={`ml-12 ${isDarkMode ? "bg-gradient-to-r from-amber-500 to-amber-300 bg-clip-text text-transparent" : "light-gradient-text"}`}
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   transition={{ delay: 0.2 }}
@@ -320,7 +324,7 @@ const Edusphere = () => {
                   transition={{ delay: 0.4 }}
                 />
                 <motion.span
-                  className="text-5xl ml-12 bg-gradient-to-r from-amber-400 to-yellow-300 bg-clip-text text-transparent"
+                  className={`text-5xl ml-12 ${isDarkMode ? "bg-gradient-to-r from-amber-400 to-yellow-300 bg-clip-text text-transparent" : "text-slate-900 font-extrabold"}`}
                   initial={{ x: -50 }}
                   animate={{ x: 0 }}
                   transition={{ delay: 0.6 }}
@@ -329,7 +333,7 @@ const Edusphere = () => {
                 </motion.span>
               </h1>
               <p
-                className={`text-xl ml-12 mb-8 opacity-90 ${isDarkMode ? "text-gray-300" : "text-gray-900"
+                className={`text-xl ml-12 mb-8 opacity-90 ${isDarkMode ? "text-gray-300" : "text-slate-600"
                   }`}
               >
                 Empowering learners and educators with decentralized, secure,
@@ -338,7 +342,11 @@ const Edusphere = () => {
               <motion.div whileHover={{ scale: 1.05 }} className="inline-block">
                 <button
                   onClick={handleStartLearning}
-                  className="px-8 py-4 ml-12 bg-gradient-to-r from-amber-500 to-yellow-400 rounded-full text-white font-semibold shadow-lg hover:shadow-xl transition-shadow cursor-pointer"
+                  className={`px-8 py-4 ml-12 rounded-full text-white font-semibold shadow-lg hover:shadow-xl transition-all cursor-pointer ${
+                    isDarkMode
+                      ? "bg-gradient-to-r from-amber-500 to-yellow-400"
+                      : "bg-gradient-to-r from-amber-500 via-orange-500 to-amber-500 shadow-amber-500/25 light-btn-shimmer"
+                  }`}
                 >
                   Start Learning Now
                 </button>
@@ -370,7 +378,7 @@ const Edusphere = () => {
           <section className="py-36 relative">
             <div className="container mx-auto px-6">
               <h2 className="text-4xl font-bold text-center mb-20">
-                <span className="bg-gradient-to-r from-amber-400 to-yellow-300 bg-clip-text text-transparent">
+                <span className={isDarkMode ? "bg-gradient-to-r from-amber-400 to-yellow-300 bg-clip-text text-transparent" : "light-gradient-text font-black"}>
                   Why Choose Edusphere?
                 </span>
               </h2>
@@ -394,7 +402,7 @@ const Edusphere = () => {
                     }
                   }}
                   className={`flex flex-col ${index % 2 ? 'lg:flex-row-reverse' : 'lg:flex-row'} 
-                  items-center gap-16 mb-48`}
+                  items-center gap-16 mb-36 ${isDarkMode ? "" : "light-glass-card rounded-3xl p-8 md:p-12"}`}
                 >
                   <div className="lg:w-1/2 relative group perspective-1000">
                     <motion.div
@@ -411,11 +419,11 @@ const Edusphere = () => {
                   </div>
 
                   <div className="lg:w-1/2 space-y-6">
-                    <h3 className="text-3xl font-bold bg-gradient-to-r from-amber-400 to-yellow-300 bg-clip-text text-transparent">
+                    <h3 className={`text-3xl font-bold ${isDarkMode ? "bg-gradient-to-r from-amber-400 to-yellow-300 bg-clip-text text-transparent" : "light-gradient-text font-extrabold"}`}>
                       {section.title}
                     </h3>
                     <p
-                      className={`text-xl opacity-90 leading-relaxed ${isDarkMode ? "text-gray-300" : "text-gray-900"
+                      className={`text-xl opacity-90 leading-relaxed ${isDarkMode ? "text-gray-300" : "text-slate-600"
                         }`}
                     >
                       {section.description}
@@ -426,14 +434,20 @@ const Edusphere = () => {
             </div>
           </section>
         </section>
-        <div className="border-b-4 border-amber-300"></div>
+        <div className={isDarkMode ? "border-b-4 border-amber-300" : "border-b border-amber-200/70"}></div>
 
         {/* <!-- Achievement Cards Section --> */}
-        <section className={`py-16 ${isDarkMode ? "bg-gray-800" : "bg-gradient-to-br from-slate-50 via-white to-amber-50/20"}`}>
+        <section className={`py-16 ${isDarkMode ? "bg-gray-800" : "bg-transparent"}`}>
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
               {/* <!-- Courses Card --> */}
-              <motion.div className={`rounded-2xl border shadow-md overflow-hidden transition-all duration-300 hover:-translate-y-2 hover:shadow-xl ${isDarkMode ? "bg-gray-900/90 border-gray-800" : "bg-white/95 border-slate-200/90 shadow-slate-200/50"}`}>
+              <motion.div
+                initial={{ opacity: 0, y: 24 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                whileHover={{ y: -6, scale: 1.02 }}
+                className={`rounded-2xl border shadow-md overflow-hidden transition-all duration-300 ${isDarkMode ? "bg-gray-900/90 border-gray-800" : "light-glass-card"}`}
+              >
                 <div className="p-8 text-center">
                   <div className="flex justify-center">
                     <i className="fas fa-book-open text-4xl text-amber-500 mb-4"></i>
@@ -444,7 +458,14 @@ const Edusphere = () => {
               </motion.div>
 
               {/* <!-- Students Card --> */}
-              <div className={`rounded-2xl border shadow-md overflow-hidden transition-all duration-300 hover:-translate-y-2 hover:shadow-xl ${isDarkMode ? "bg-gray-900/90 border-gray-800" : "bg-white/95 border-slate-200/90 shadow-slate-200/50"}`}>
+              <motion.div
+                initial={{ opacity: 0, y: 24 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ delay: 0.1 }}
+                whileHover={{ y: -6, scale: 1.02 }}
+                className={`rounded-2xl border shadow-md overflow-hidden transition-all duration-300 ${isDarkMode ? "bg-gray-900/90 border-gray-800" : "light-glass-card"}`}
+              >
                 <div className="p-8 text-center">
                   <div className="flex justify-center">
                     <i className="fas fa-users text-4xl text-emerald-500 mb-4"></i>
@@ -452,10 +473,17 @@ const Edusphere = () => {
                   <h3 className={`text-3xl font-extrabold mb-2 ${isDarkMode ? "text-white" : "text-slate-900"}`}>50,000+ Students</h3>
                   <p className={isDarkMode ? "text-gray-400" : "text-slate-600"}>Join our global learning community</p>
                 </div>
-              </div>
+              </motion.div>
 
               {/* <!-- Experience Card --> */}
-              <div className={`rounded-2xl border shadow-md overflow-hidden transition-all duration-300 hover:-translate-y-2 hover:shadow-xl ${isDarkMode ? "bg-gray-900/90 border-gray-800" : "bg-white/95 border-slate-200/90 shadow-slate-200/50"}`}>
+              <motion.div
+                initial={{ opacity: 0, y: 24 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ delay: 0.2 }}
+                whileHover={{ y: -6, scale: 1.02 }}
+                className={`rounded-2xl border shadow-md overflow-hidden transition-all duration-300 ${isDarkMode ? "bg-gray-900/90 border-gray-800" : "light-glass-card"}`}
+              >
                 <div className="p-8 text-center">
                   <div className="flex justify-center">
                     <i className="fas fa-clock text-4xl text-amber-500 mb-4"></i>
@@ -463,7 +491,7 @@ const Edusphere = () => {
                   <h3 className={`text-3xl font-extrabold mb-2 ${isDarkMode ? "text-white" : "text-slate-900"}`}>15+ Years</h3>
                   <p className={isDarkMode ? "text-gray-400" : "text-slate-600"}>Of educational excellence</p>
                 </div>
-              </div>
+              </motion.div>
             </div>
           </div>
         </section>
@@ -471,12 +499,12 @@ const Edusphere = () => {
         {/* <!-- Include Font Awesome for icons --> */}
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"></link>
 
-        <div className="border-b-4 border-amber-300 mt-8"></div>
+        <div className={`${isDarkMode ? "border-b-4 border-amber-300" : "border-b border-amber-200/70"} mt-8`}></div>
 
         <section className="py-20 relative">
           <div className="container mx-auto px-6">
             <h2 className="text-4xl font-bold text-center mb-20">
-              <span className="bg-gradient-to-r  from-amber-400 to-yellow-300 bg-clip-text text-transparent">
+              <span className={isDarkMode ? "bg-gradient-to-r from-amber-400 to-yellow-300 bg-clip-text text-transparent" : "light-gradient-text font-black"}>
                 Meet Our Team
               </span>
             </h2>
@@ -485,12 +513,16 @@ const Edusphere = () => {
               {contacts.map((contact, index) => (
                 <motion.div
                   key={index}
+                  initial={{ opacity: 0, y: 24 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ delay: index * 0.08 }}
                   className="relative h-[500px] cursor-pointer"
-                  whileHover={{ scale: 1.05 }}
+                  whileHover={{ scale: 1.04, y: -6 }}
                   onClick={() => setSelectedContact(contact)}
                 >
-                  <div className="absolute inset-0 bg-gradient-to-br from-amber-400 to-yellow-300 p-1 rounded-3xl shadow-2xl">
-                    <div className={`h-full rounded-2xl p-6 flex flex-col items-center ${isDarkMode ? "bg-gradient-to-r from-gray-600 via-gray-600 to-gray-600 text-black" : "bg-gray-200"}`}>
+                  <div className={`absolute inset-0 p-1 rounded-3xl shadow-2xl ${isDarkMode ? "bg-gradient-to-br from-amber-400 to-yellow-300" : "bg-gradient-to-br from-amber-400 via-orange-400 to-amber-300 shadow-amber-500/15"}`}>
+                    <div className={`h-full rounded-2xl p-6 flex flex-col items-center ${isDarkMode ? "bg-gradient-to-r from-gray-600 via-gray-600 to-gray-600 text-black" : "bg-white/95 backdrop-blur-md text-slate-900"}`}>
                       <div className="w-full h-[1000px] rounded-2xl overflow-hidden relative flex justify-center items-center">
                         <img
                           src={contact.image}
@@ -554,7 +586,9 @@ const Edusphere = () => {
                   onClick={() => setSelectedContact(null)}
                 >
                   <motion.div
-                    className="bg-gradient-to-r from-slate-200 to-slate-400 dark:bg-gray-900 p-8 rounded-xl shadow-2xl max-w-md text-center relative"
+                    className={`p-8 rounded-2xl shadow-2xl max-w-md text-center relative ${
+                      isDarkMode ? "bg-gray-900 border border-gray-700 text-white" : "bg-white/95 backdrop-blur-xl border border-amber-200 text-slate-900"
+                    }`}
                     initial={{ scale: 0.8 }}
                     animate={{ scale: 1 }}
                     exit={{ scale: 0.8 }}
@@ -562,7 +596,7 @@ const Edusphere = () => {
                   >
                     {/* Close Button */}
                     <button
-                      className="absolute top-4 right-4 text-gray-600 hover:text-gray-800 text-2xl"
+                      className={`absolute top-4 right-4 text-2xl ${isDarkMode ? "text-gray-400 hover:text-white" : "text-slate-500 hover:text-slate-900"}`}
                       onClick={() => setSelectedContact(null)}
                     >
                       &times;

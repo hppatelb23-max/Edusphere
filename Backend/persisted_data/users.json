@@ -3,7 +3,7 @@
     "_id": "6af85711fed68cb44aa2f4a1",
     "__v": 9,
     "badge": "Beginner",
-    "coins": 800,
+    "coins": 580,
     "courses_completed": [],
     "courses_enrolled": [
       "6af95095599083b58342eda7",
@@ -12,12 +12,12 @@
       "6af9a1bc891ef4a4a792e93b",
       "6af86744730cb9221f3c0f69"
     ],
-    "createdAt": "2026-11-15T17:35:58.429Z",
+    "createdAt": "2026-12-02T16:54:19.316Z",
     "demo_upi_balance": 387,
     "inr_balance": 387,
     "locked_account_name": "Hitanshu",
     "metamask_wallet_id": "0x1713a5e9c9cb805c97a8b25a71bd7a337d0466e3",
-    "updatedAt": "2026-11-15T17:49:24.553Z",
+    "updatedAt": "2026-12-02T16:54:19.316Z",
     "user_name": "Hitanshu"
   },
   {
@@ -30,12 +30,46 @@
       "6af86744730cb9221f3c0f6c",
       "6af86744730cb9221f3c0f6a"
     ],
-    "createdAt": "2026-11-15T17:35:58.432Z",
+    "createdAt": "2026-12-02T16:54:19.322Z",
     "demo_upi_balance": 4588,
     "inr_balance": 4588,
     "locked_account_name": "Prof Pramila Chawan",
     "metamask_wallet_id": "0x8410018e96ab3e9fcfde497e11da5620d2ab5408",
-    "updatedAt": "2026-11-15T17:35:58.432Z",
+    "updatedAt": "2026-12-02T16:54:19.322Z",
     "user_name": "Prof Pramila Chawan"
+  },
+  {
+    "_id": "6b1052f385ec018a21e28a6e",
+    "user_name": "Prof Mahesh Shirole",
+    "locked_account_name": null,
+    "metamask_wallet_id": "0x4581f820c41fe8d68c6ac5668ac60d415b587473",
+    "courses_enrolled": [
+      "6af86744730cb9221f3c0f66"
+    ],
+    "courses_completed": [],
+    "coins": 500,
+    "demo_upi_balance": 1,
+    "inr_balance": 1,
+    "badge": "Beginner",
+    "createdAt": "2026-12-02T17:18:43.081Z",
+    "updatedAt": "2026-12-02T17:18:43.198Z",
+    "__v": 1
+  },
+  {
+    "_id": "6b10533e85ec018a21e28ab5",
+    "user_name": "Kavya Shah",
+    "locked_account_name": "Kavya Shah",
+    "metamask_wallet_id": "0xca3f251851fd7b81dd8699c03d9ca4b1e0b5eba1",
+    "courses_enrolled": [
+      "6b104ddd85ec018a21e2882e"
+    ],
+    "courses_completed": [],
+    "coins": 500,
+    "demo_upi_balance": 400,
+    "inr_balance": 400,
+    "badge": "Beginner",
+    "createdAt": "2026-12-02T17:19:58.740Z",
+    "updatedAt": "2026-12-02T17:25:17.504Z",
+    "__v": 1
   }
 ]

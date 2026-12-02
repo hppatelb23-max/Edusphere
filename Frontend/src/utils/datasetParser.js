@@ -139,6 +139,8 @@ export function convertRowsToQuestions(rows) {
     }
 
     const explanation = (row[safeExp] || "").trim() || `The correct answer is Option ${String.fromCharCode(65 + correctOption)}.`;
+    const diffIdx = getColIndex(["difficulty", "level", "tier"]);
+    const rawDiff = diffIdx !== -1 ? (row[diffIdx] || "").trim() : "";
 
     questions.push({
       question: questionText,
@@ -146,7 +148,8 @@ export function convertRowsToQuestions(rows) {
       options: options.slice(0, 4),
       option_images: ["", "", "", ""],
       correct_option: correctOption,
-      explanation: explanation
+      explanation: explanation,
+      ...(rawDiff ? { difficulty: rawDiff } : {})
     });
   }
 
@@ -200,7 +203,8 @@ export function parseJSONText(text) {
         options: opts.slice(0, 4),
         option_images: item.option_images || ["", "", "", ""],
         correct_option: correct,
-        explanation: item.explanation || item.solution || `Correct choice is Option ${String.fromCharCode(65 + correct)}.`
+        explanation: item.explanation || item.solution || `Correct choice is Option ${String.fromCharCode(65 + correct)}.`,
+        ...(item.difficulty || item.level ? { difficulty: item.difficulty || item.level } : {})
       };
     });
   } catch (err) {
@@ -220,7 +224,63 @@ export function parseDatasetFileOrText(content) {
   }
 
   const rows = parseCSVText(trimmed);
-  return convertRowsToQuestions(rows);
+  if (rows.length >= 2) {
+    // Only treat as structured MCQ table when there are at least 3 columns (question + options/answer)
+    const headerCols = rows[0].length;
+    if (headerCols >= 3) {
+      return convertRowsToQuestions(rows);
+    }
+  }
+  return [];
+}
+
+// Apply educator's requested difficulty & target count (1-100) to parsed dataset questions
+export function filterAndLimitDatasetQuestions(questions, difficulty = "Intermediate", targetCount = 100) {
+  if (!Array.isArray(questions) || questions.length === 0) return [];
+  const limit = Math.min(Math.max(parseInt(targetCount, 10) || questions.length, 1), 100);
+  const normTarget = String(difficulty || "Intermediate").trim().toLowerCase();
+
+  const hasDiffTags = questions.some((q) => q && q.difficulty);
+  let ordered = [...questions];
+  if (hasDiffTags) {
+    const matching = questions.filter((q) => String(q.difficulty || "").trim().toLowerCase() === normTarget);
+    const others = questions.filter((q) => String(q.difficulty || "").trim().toLowerCase() !== normTarget);
+    // Prioritize requested difficulty first, falling back to remaining questions if fewer than target limit
+    ordered = matching.length > 0 ? [...matching, ...others] : questions;
+  }
+  return ordered.slice(0, limit);
+}
+
+// Convert arbitrary unstructured CSV/JSON dataset into clean study notes for AI/Semantic analysis
+export function flattenDatasetToAnalyzableText(content) {
+  const trimmed = (content || "").trim();
+  if (!trimmed) return "";
+  try {
+    if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+      const parsed = JSON.parse(trimmed);
+      const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.data) ? parsed.data : [parsed]);
+      return arr
+        .map((obj) => {
+          if (!obj || typeof obj !== "object") return String(obj || "");
+          return Object.entries(obj)
+            .map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`)
+            .join(". ");
+        })
+        .filter(Boolean)
+        .join("\n");
+    }
+  } catch (e) {}
+
+  const rows = parseCSVText(trimmed);
+  if (rows.length >= 2) {
+    const headers = rows[0];
+    return rows
+      .slice(1)
+      .map((row) => headers.map((h, i) => (row[i] ? `${h}: ${row[i]}` : "")).filter(Boolean).join(". "))
+      .filter(Boolean)
+      .join("\n");
+  }
+  return trimmed;
 }
 
 // Sample CSV file generator & downloader

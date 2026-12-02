@@ -140,40 +140,43 @@ async function AddCourse(req, res) {
     }
 }
 
+const escapeRegex = (val = "") => String(val).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 async function GetCourses(req, res) {
     try {
-        const wallet = req.query.wallet || req.headers["x-wallet-address"] || req.user?.metamask_wallet_id || "";
-        const name = req.query.name || req.user?.admin_name || "";
+        const explicitWallet = String(req.query.wallet || req.headers["x-wallet-address"] || "").trim();
+        const explicitName = String(req.query.name || "").trim();
+        const trustedUser = !req.isFallbackAdmin ? req.user : null;
 
         let admin = null;
-        if (req.user && req.user.admin_name) {
-            admin = req.user;
-        } else if (wallet) {
-            admin = await Admins.findOne({ metamask_wallet_id: { $regex: new RegExp(`^${wallet}$`, "i") } });
-        }
-        if (!admin && name) {
+        if (explicitWallet) {
+            admin = await Admins.findOne({ metamask_wallet_id: { $regex: new RegExp(`^${escapeRegex(explicitWallet)}$`, "i") } });
+        } else if (trustedUser && (trustedUser.admin_name || trustedUser.metamask_wallet_id)) {
+            admin = trustedUser;
+        } else if (explicitName) {
             admin = await Admins.findOne({
                 $or: [
-                    { admin_name: { $regex: new RegExp(`^${name}$`, "i") } },
-                    { locked_account_name: { $regex: new RegExp(`^${name}$`, "i") } }
+                    { admin_name: { $regex: new RegExp(`^${escapeRegex(explicitName)}$`, "i") } },
+                    { locked_account_name: { $regex: new RegExp(`^${escapeRegex(explicitName)}$`, "i") } }
                 ]
             });
         }
-        if (!admin) {
-            admin = await Admins.findOne();
-        }
 
-        const effectiveWallet = wallet || admin?.metamask_wallet_id || "";
-        const effectiveName = admin?.admin_name || admin?.locked_account_name || name || "";
+        const effectiveWallet = (explicitWallet || trustedUser?.metamask_wallet_id || admin?.metamask_wallet_id || "").trim();
+        const effectiveName = (explicitName || admin?.locked_account_name || admin?.admin_name || trustedUser?.admin_name || "").trim();
 
         const queryOr = [];
         if (effectiveWallet) {
-            queryOr.push({ author_wallet_id: { $regex: new RegExp(`^${effectiveWallet}$`, "i") } });
+            queryOr.push({ author_wallet_id: { $regex: new RegExp(`^${escapeRegex(effectiveWallet)}$`, "i") } });
+        } else if (effectiveName) {
+            queryOr.push({ author_name: { $regex: new RegExp(`^${escapeRegex(effectiveName)}$`, "i") } });
         }
-        if (effectiveName) {
-            queryOr.push({ author_name: { $regex: new RegExp(`^${effectiveName}$`, "i") } });
-        }
-        if (admin && admin.courses_created && admin.courses_created.length > 0) {
+        if (
+            admin &&
+            admin.courses_created &&
+            admin.courses_created.length > 0 &&
+            (!effectiveWallet || !admin.metamask_wallet_id || admin.metamask_wallet_id.toLowerCase() === effectiveWallet.toLowerCase())
+        ) {
             queryOr.push({ _id: { $in: admin.courses_created } });
         }
 
@@ -201,23 +204,56 @@ async function DeleteCourse(req, res) {
             return res.status(400).json({ error: "courseid is required." });
         }
 
+        const existingCourse = await Courses.findById(courseid);
+        if (!existingCourse) {
+            return res.status(404).json({ error: "Course not found." });
+        }
+
+        const explicitWallet = String(req.headers["x-wallet-address"] || req.body.wallet || "").trim();
+        const trustedUser = !req.isFallbackAdmin ? req.user : null;
+
+        let admin = null;
+        if (explicitWallet) {
+            admin = await Admins.findOne({ metamask_wallet_id: { $regex: new RegExp(`^${escapeRegex(explicitWallet)}$`, "i") } });
+        } else if (trustedUser && trustedUser._id && trustedUser._id !== "000000000000000000000001") {
+            admin = await Admins.findById(trustedUser._id);
+        }
+
+        const requesterWallet = (explicitWallet || trustedUser?.metamask_wallet_id || admin?.metamask_wallet_id || "").trim().toLowerCase();
+        const requesterName = String(
+            req.headers["x-educator-name"] ||
+            req.body.educator_name ||
+            admin?.locked_account_name ||
+            admin?.admin_name ||
+            trustedUser?.locked_account_name ||
+            trustedUser?.admin_name ||
+            ""
+        ).trim().toLowerCase();
+
+        const courseAuthorWallet = String(existingCourse.author_wallet_id || "").trim().toLowerCase();
+        const courseAuthorName = String(existingCourse.author_name || "").trim().toLowerCase();
+
+        let isCreator = false;
+        if (courseAuthorWallet) {
+            isCreator = Boolean(requesterWallet && requesterWallet === courseAuthorWallet);
+        } else if (courseAuthorName) {
+            isCreator = Boolean(requesterName && requesterName === courseAuthorName);
+        }
+
+        if (!isCreator) {
+            return res.status(403).json({
+                error: "Access denied: Only the educator account that created this course can delete it."
+            });
+        }
+
         // Web3 Permanent Access: Mark course as delisted and deleted by author
         // so it is removed from educator's manage courses and public catalog,
         // BUT preserved for any student who already enrolled / paid for it!
-        const existingCourse = await Courses.findById(courseid);
-        if (existingCourse) {
-            existingCourse.is_delisted = true;
-            existingCourse.is_deleted_by_author = true;
-            await existingCourse.save();
-        }
+        existingCourse.is_delisted = true;
+        existingCourse.is_deleted_by_author = true;
+        await existingCourse.save();
 
-        // 2. Remove from admin/educator record
-        const wallet = req.headers["x-wallet-address"] || req.body.wallet || "";
-        let admin = req.user ? await Admins.findById(req.user._id) : null;
-        if (!admin && wallet) {
-            admin = await Admins.findOne({ metamask_wallet_id: { $regex: new RegExp(`^${wallet}$`, "i") } });
-        }
-
+        // 2. Remove from creator admin/educator record
         if (admin) {
             admin.courses_created = (admin.courses_created || []).filter(c => c && c.toString() !== String(courseid));
             await admin.save();
@@ -229,9 +265,9 @@ async function DeleteCourse(req, res) {
 
         // 3. Return remaining active courses for this educator
         let remainingCourses = [];
-        if (wallet) {
+        if (requesterWallet) {
             remainingCourses = await Courses.find({
-                author_wallet_id: { $regex: new RegExp(`^${wallet}$`, "i") },
+                author_wallet_id: { $regex: new RegExp(`^${escapeRegex(requesterWallet)}$`, "i") },
                 is_deleted_by_author: { $ne: true }
             });
         } else if (admin) {

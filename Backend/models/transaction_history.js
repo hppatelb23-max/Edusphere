@@ -35,6 +35,26 @@ const TransactionSchema = new mongoose.Schema({
 
     courses_purchased: {type: mongoose.Schema.ObjectId, ref: "Courses"}, 
 
+    course_title: {
+        type: String,
+        default: null
+    },
+
+    transaction_type: {
+        type: String,
+        default: null
+    },
+
+    coins_redeemed: {
+        type: Number,
+        default: 0
+    },
+
+    invoice_no: {
+        type: String,
+        default: null
+    },
+
     transaction_address : {
         type : String ,
         required : true

@@ -33,6 +33,7 @@ async function allow_login_user(req , res , next){
 
 async function allow_login_admin(req , res , next){
     let token;
+    req.isFallbackAdmin = false;
    
     if(req.headers.authorization && req.headers.authorization.startsWith('Bearer')){
         try{
@@ -65,11 +66,13 @@ async function allow_login_admin(req , res , next){
     // Fallback: if an admin document exists, use it
     if (!req.user) {
         req.user = await Admins.findOne();
+        if (req.user) req.isFallbackAdmin = true;
     }
 
     // Fallback: if any user exists in Users collection, use it
     if (!req.user) {
         req.user = await Users.findOne();
+        if (req.user) req.isFallbackAdmin = true;
     }
 
     // Always allow admin/educator management session
@@ -79,6 +82,7 @@ async function allow_login_admin(req , res , next){
             user_name: "Admin",
             role: "admin"
         };
+        req.isFallbackAdmin = true;
     }
 
     return next();

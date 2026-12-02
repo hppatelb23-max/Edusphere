@@ -26,22 +26,121 @@
     }
 }
 
-/* Light mode luxury polish: subtle ambient depth & smooth glassmorphism */
+/* Light mode warm ivory & crisp pearl aesthetic + smooth animations (scoped strictly to non-dark mode) */
 html.light body,
-body:not(.dark) {
-  background-color: #f8fafc;
+html:not(.dark) body {
+  background: linear-gradient(135deg, #fffdf9 0%, #f8fafc 48%, #fef7e6 100%);
+  background-attachment: fixed;
   color: #0f172a;
 }
 
-/* Crisp delicate light-mode card styling */
-.light-card {
-  background: rgba(255, 255, 255, 0.95);
-  border: 1px solid rgba(226, 232, 240, 0.9);
-  box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.05), 0 2px 6px -1px rgba(15, 23, 42, 0.02);
+@keyframes lightGradientFlow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
 }
 
-.light-card:hover {
-  box-shadow: 0 12px 30px -4px rgba(217, 119, 6, 0.12), 0 4px 10px -2px rgba(15, 23, 42, 0.04);
+@keyframes lightFloatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes lightFadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+html:not(.dark) .light-gradient-text {
+  background: linear-gradient(90deg, #b45309, #f59e0b, #ea580c, #d97706);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: lightGradientFlow 6s ease infinite;
+}
+
+html:not(.dark) .light-float-slow {
+  animation: lightFloatSlow 4.5s ease-in-out infinite;
+}
+
+html:not(.dark) .light-animate-in {
+  animation: lightFadeSlideUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Crisp frosted light-mode cards with interactive sheen & elevation */
+.light-card,
+html:not(.dark) .light-glass-card {
+  position: relative;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(226, 232, 240, 0.95);
+  box-shadow:
+    0 10px 30px -8px rgba(15, 23, 42, 0.06),
+    0 4px 12px -4px rgba(217, 119, 6, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 0.32s ease;
+}
+
+.light-card:hover,
+html:not(.dark) .light-glass-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(245, 158, 11, 0.45);
+  box-shadow:
+    0 20px 40px -12px rgba(217, 119, 6, 0.16),
+    0 8px 20px -6px rgba(15, 23, 42, 0.07),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+}
+
+/* Subtle sheen sweep on primary CTA buttons in light mode */
+html:not(.dark) .light-btn-shimmer {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+}
+
+html:not(.dark) .light-btn-shimmer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 60%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.42),
+    transparent
+  );
+  transform: skewX(-20deg);
+  transition: left 0.65s ease;
+  pointer-events: none;
+}
+
+html:not(.dark) .light-btn-shimmer:hover::after {
+  left: 140%;
+}
+
+html:not(.dark) .light-btn-shimmer:hover {
+  transform: translateY(-2px);
 }
 
 /* Ensure MetaMask SDK modal / overlay is always centered in the middle in a medium-sized box */

@@ -31,6 +31,7 @@ import EducatorMarks from './components/tests/EducatorMarks.jsx';
 import MyTestMarks from './components/tests/MyTestMarks.jsx';
 import AdminPayments from './components/AdminPayments.jsx';
 import IncompleteTestModal from './components/tests/IncompleteTestModal.jsx';
+import LightModeBackdrop from './components/LightModeBackdrop.jsx';
 
 
 const ProtectedRoute = ({ element }) => {
@@ -48,7 +49,9 @@ const App = () => {
           <ThemeProvider>
             <CourseProvider>
               <Router>
+                <LightModeBackdrop />
                 <IncompleteTestModal />
+                <div className="relative z-10 min-h-screen">
                 <Routes>
                   {/* Routes accessible to everyone */}
                   <Route path="/" element={<Edusphere />} />
@@ -94,6 +97,7 @@ const App = () => {
                     }
                   />
                 </Routes>
+                </div>
               </Router>
             </CourseProvider>
           </ThemeProvider>

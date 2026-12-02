@@ -160,13 +160,15 @@ const AdminPayments = () => {
   const pendingCount = payments.filter((p) => p.status === "PENDING").length;
 
   return (
-    <div className={`min-h-screen transition-colors duration-300 ${isDarkMode ? "bg-gray-950 text-white" : "bg-gradient-to-br from-amber-50 via-white to-yellow-50 text-gray-900"}`}>
+    <div className={`min-h-screen transition-colors duration-300 ${isDarkMode ? "bg-gray-950 text-white" : "bg-transparent text-slate-900"}`}>
       {/* Navbar */}
-      <nav className={`flex justify-between items-center p-5 px-8 ${isDarkMode ? "bg-gray-900/80 border-b border-gray-700/50" : "bg-white/90 backdrop-blur-sm border-b border-amber-200/70 shadow-sm"} sticky top-0 z-40`}>
+      <nav className={`flex justify-between items-center p-5 px-8 ${isDarkMode ? "bg-gray-900/80 border-b border-gray-700/50" : "bg-white/80 backdrop-blur-xl border-b border-amber-200/70 shadow-sm"} sticky top-0 z-40`}>
         <div className="flex items-center space-x-3">
           <img src="/images/Edusphere logo.png" alt="Logo" className="w-10 h-10 rounded-full" />
-          <h1 className="text-2xl font-bold">Edusphere</h1>
-          <span className="ml-2 text-xs font-bold text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 rounded-full uppercase tracking-wider">Admin Panel</span>
+          <h1 className={`text-2xl font-bold ${isDarkMode ? "" : "light-gradient-text font-extrabold"}`}>Edusphere</h1>
+          <span className={`ml-2 text-xs font-bold border px-2 py-0.5 rounded-full uppercase tracking-wider ${
+            isDarkMode ? "text-amber-400 bg-amber-500/10 border-amber-500/30" : "text-amber-700 bg-amber-100/80 border-amber-300"
+          }`}>Admin Panel</span>
         </div>
         <div className="flex items-center gap-6">
           <Link to="/educatorhome" className="text-sm font-medium hover:text-amber-500 transition-colors">Home</Link>
@@ -230,8 +232,8 @@ const AdminPayments = () => {
         {/* Instructions Card */}
         {filterStatus === "PENDING" && !loading && (
           <div className={`p-4 rounded-2xl border mb-6 ${isDarkMode ? "bg-blue-500/10 border-blue-500/30" : "bg-blue-50 border-blue-200"}`}>
-            <p className="text-sm font-bold text-blue-400 mb-1">📌 How to verify payments:</p>
-            <ol className="text-xs text-blue-300 space-y-1 list-decimal list-inside">
+            <p className={`text-sm font-bold mb-1 ${isDarkMode ? "text-blue-400" : "text-blue-800"}`}>📌 How to verify payments:</p>
+            <ol className={`text-xs space-y-1 list-decimal list-inside ${isDarkMode ? "text-blue-300" : "text-blue-700"}`}>
               <li>Open your UPI account (GPay / PhonePe / Paytm) and check your transaction history.</li>
               <li>Confirm the amount, student's UPI Transaction ID (UTR), and course match.</li>
               <li>Click <strong>Approve</strong> to enroll the student, or <strong>Reject</strong> if the payment is invalid.</li>

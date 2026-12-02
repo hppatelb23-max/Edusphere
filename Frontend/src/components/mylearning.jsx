@@ -237,10 +237,10 @@ const MyLearningPage = () => {
 
   return (
     <div
-      className={`min-h-screen ${
+      className={`min-h-screen flex flex-col justify-between ${
         isDarkMode
           ? "bg-gradient-to-br from-black via-gray-900 to-gray-800 text-gray-100"
-          : "bg-gradient-to-br from-slate-50 via-white to-amber-50/30 text-slate-900"
+          : "bg-transparent text-slate-900"
       } transition-colors duration-300`}
     >
       {/* Navigation Header */}
@@ -248,8 +248,8 @@ const MyLearningPage = () => {
         className={`flex justify-between items-center p-6 border-b ${
           isDarkMode
             ? "border-amber-500/20 bg-black/40"
-            : "border-slate-200/80 bg-white/85 shadow-sm"
-        } backdrop-blur-md sticky top-0 z-40`}
+            : "border-amber-200/60 bg-white/80 shadow-sm"
+        } backdrop-blur-xl sticky top-0 z-40`}
       >
         <div className="flex items-center space-x-2">
           <img
@@ -258,7 +258,7 @@ const MyLearningPage = () => {
             className="w-12 h-12 rounded-full shadow-lg"
           />
 
-          <h1 className="text-4xl font-bold bg-gradient-to-r from-amber-400 to-amber-200 bg-clip-text text-transparent">Edusphere</h1>
+          <h1 className={`text-4xl font-bold ${isDarkMode ? "bg-gradient-to-r from-amber-400 to-amber-200 bg-clip-text text-transparent" : "light-gradient-text font-extrabold"}`}>Edusphere</h1>
         </div>
         <div className="flex items-center space-x-8">
           <div className="flex space-x-8">
@@ -309,8 +309,8 @@ const MyLearningPage = () => {
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             className={`flex items-center gap-2 px-4 py-2 rounded-full ${walletConnected ?
-                'bg-emerald-500/20 text-emerald-400' :
-                'bg-amber-500 hover:bg-amber-600 text-white'
+                (isDarkMode ? 'bg-emerald-500/20 text-emerald-400' : 'bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold shadow-sm') :
+                'bg-amber-500 hover:bg-amber-600 text-white light-btn-shimmer'
               } transition-colors`}
             onClick={walletConnected ? handleWalletClick : connectWallet}
           >
@@ -344,7 +344,7 @@ const MyLearningPage = () => {
         </div>
       </nav>
 
-      <div className="pt-12 px-8 pb-16 max-w-7xl mx-auto">
+      <div className="pt-12 px-8 pb-16 max-w-7xl mx-auto flex-1 w-full">
         <div className="mb-12 text-center">
           <motion.h1
             initial={{ opacity: 0, y: 20 }}
@@ -352,7 +352,7 @@ const MyLearningPage = () => {
             className={`text-4xl md:text-5xl font-black mb-4 ${
               isDarkMode
                 ? "text-white"
-                : "bg-gradient-to-r from-amber-600 via-amber-500 to-yellow-600 bg-clip-text text-transparent"
+                : "light-gradient-text"
             }`}
           >
             My Learning
@@ -370,7 +370,7 @@ const MyLearningPage = () => {
               className={`w-full px-6 py-3.5 rounded-xl border ${
                 isDarkMode
                   ? "bg-gray-800 border-gray-700 text-white placeholder-gray-400"
-                  : "bg-white/95 border-slate-200 text-slate-900 placeholder-slate-400 shadow-sm focus:border-amber-400"
+                  : "bg-white/95 backdrop-blur-md border-amber-200/80 text-slate-900 placeholder-slate-400 shadow-md shadow-amber-500/5 focus:border-amber-400"
               } pr-12 transition-all focus:outline-none`}
             />
             <FiBookOpen className={`absolute right-4 top-4 text-xl ${isDarkMode ? "text-gray-400" : "text-amber-500"}`} />
@@ -388,7 +388,7 @@ const MyLearningPage = () => {
               className={`group relative rounded-2xl overflow-hidden transition-all duration-300 ${
                 isDarkMode
                   ? "bg-gray-800/90 border border-gray-700 shadow-lg"
-                  : "bg-white/95 border border-slate-200/90 shadow-xl shadow-slate-200/50 hover:border-amber-300 hover:shadow-amber-100/60"
+                  : "light-glass-card"
               }`}
             >
               <div className="relative h-48 overflow-hidden">
@@ -448,7 +448,7 @@ const MyLearningPage = () => {
                     className={`flex items-center gap-2 px-4 py-2 rounded-xl font-semibold transition-all ${
                       isDarkMode
                         ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40'
-                        : 'bg-amber-500 hover:bg-amber-600 text-white shadow-md shadow-amber-500/20'
+                        : 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-md shadow-amber-500/20 light-btn-shimmer'
                     }`}
                   >
                     Continue
@@ -458,9 +458,9 @@ const MyLearningPage = () => {
               </div>
 
               {/* Progress Bar */}
-              <div className="absolute bottom-0 left-0 right-0 h-1.5 bg-gray-200">
+              <div className={`absolute bottom-0 left-0 right-0 h-1.5 ${isDarkMode ? "bg-gray-700" : "bg-amber-100"}`}>
                 <div
-                  className="h-full bg-purple-500 transition-all duration-500"
+                  className={`h-full transition-all duration-500 ${isDarkMode ? "bg-purple-500" : "bg-gradient-to-r from-amber-500 to-emerald-500"}`}
                   style={{ width: `${Math.random() * 100}%` }}
                 />
               </div>
@@ -470,19 +470,21 @@ const MyLearningPage = () => {
 
         {filteredCourses.length === 0 && (
           <div className="text-center py-20">
-            <div className="inline-block p-8 rounded-2xl bg-gradient-to-r from-purple-100 to-blue-100">
-              <FiBookOpen className="text-6xl text-purple-600 mx-auto mb-6" />
-              <h3 className={`text-2xl font-semibold mb-4 ${darkMode ? 'text-white' : 'text-gray-900'
+            <div className={`inline-block p-10 rounded-3xl ${isDarkMode ? "bg-gray-800/80 border border-gray-700" : "light-glass-card"}`}>
+              <FiBookOpen className={`text-6xl mx-auto mb-6 ${isDarkMode ? "text-purple-400" : "text-amber-500"}`} />
+              <h3 className={`text-2xl font-bold mb-3 ${isDarkMode ? 'text-white' : 'text-slate-900'
                 }`}>
                 No courses found
               </h3>
-              <p className={`mb-6 ${darkMode ? 'text-gray-400' : 'text-gray-600'
+              <p className={`mb-6 ${isDarkMode ? 'text-gray-400' : 'text-slate-600'
                 }`}>
                 Start your learning journey by exploring our courses
               </p>
               <Link
                 to="/courses"
-                className="inline-flex items-center px-6 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors"
+                className={`inline-flex items-center px-6 py-3 rounded-xl font-semibold transition-all ${
+                  isDarkMode ? "bg-purple-600 text-white hover:bg-purple-700" : "bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-lg shadow-amber-500/25 light-btn-shimmer"
+                }`}
               >
                 Browse Courses
               </Link>
@@ -492,10 +494,9 @@ const MyLearningPage = () => {
       </div>
 
       {/* Footer */}
-      <footer className={`py-8 text-center ${darkMode ? 'bg-gray-900/80' : 'bg-white/80'
-        } backdrop-blur-lg border-t ${darkMode ? 'border-gray-800' : 'border-gray-100'
-        }`}>
-        <p className={`text-sm ${darkMode ? 'text-gray-400' : 'text-gray-600'
+      <footer className={`py-8 text-center ${isDarkMode ? 'bg-gray-900/80 border-gray-800' : 'bg-white/80 border-amber-200/60'
+        } backdrop-blur-lg border-t`}>
+        <p className={`text-sm ${isDarkMode ? 'text-gray-400' : 'text-slate-600'
           }`}>
           © 2025 Edusphere. All rights reserved.<br />
           Empowering learners through blockchain technology
